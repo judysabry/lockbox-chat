@@ -13,6 +13,28 @@ function BoardView(store, joinURL) {
   const stat = h('span', { class: 'stat' });
   const board = h('div', { class: 'form board' });
   const people = h('div', {});
+  const gameButton = h('span', {});
+  const gameOver = h('div', {});
+
+  // End Game asks first, in the page (no browser pop-up), then ends it for every phone.
+  function askToEnd(anchor) {
+    showPopover(anchor, [
+      h('b', {}, 'End the game?'),
+      h('p', {}, "Every phone shows the end screen and nobody can send more messages. All messages stay locked, and you can resume if you need to."),
+      h('div', { class: 'row-line', style: 'justify-content:flex-end' },
+        h('button', { class: 'gbtn', type: 'button', onclick: closePopover }, 'Cancel'),
+        h('button', { class: 'pbtn danger', type: 'button', onclick: () => { closePopover(); store.endGame(); } }, icon('flag'), 'End Game')),
+    ], 'end-game');
+  }
+  function renderGame() {
+    const button = store.ended
+      ? h('button', { class: 'gbtn', type: 'button', onclick: () => store.resumeGame() }, icon('play'), 'Resume Game')
+      : h('button', { class: 'pbtn danger', type: 'button' }, icon('flag'), 'End Game');
+    if (!store.ended) button.addEventListener('click', (e) => { e.stopPropagation(); askToEnd(button); });
+    gameButton.replaceChildren(button);
+    gameOver.replaceChildren(store.ended ? GameOverSummary(store, () => { Device.set('lockbox-host-code', newClassCode()); location.reload(); }) : '');
+    document.body.classList.toggle('ended', store.ended);
+  }
 
   const qr = () => QRCard(joinURL, 'LockBox Class ' + store.code, 'Turn Wi-Fi off · scan to join');
   const fullScreen = () => {
@@ -26,7 +48,8 @@ function BoardView(store, joinURL) {
 
   const root = h('div', { class: 'host' },
     h('div', { class: 'top' }, shield(), h('div', { class: 'grow' }, h('h1', {}, 'LockBox'), h('div', { class: 'sub' }, 'Class Chat · 2048-bit RSA · everyone sees every message, only the receiver can read it')),
-      h('span', { class: 'pill big' }, h('span', { class: 'stat' }, 'CODE'), h('span', { class: 'code' }, store.code)), status),
+      h('span', { class: 'pill big' }, h('span', { class: 'stat' }, 'CODE'), h('span', { class: 'code' }, store.code)), status, gameButton),
+    gameOver,
     h('div', { class: 'hgrid' },
       h('div', { class: 'form' },
         h('section', { class: 'sec' }, InfoHeader('Scan to Join', 'Students scan this with their phone camera. The link has the class code inside, so there is nothing to type.'), card),
@@ -73,8 +96,12 @@ function BoardView(store, joinURL) {
     firstLoad = false;
   }
 
-  store.onUpdate((what) => { if (what === 'connection') renderStatus(); else { renderPeople(); renderBoard(); } });
-  renderStatus(); renderPeople(); renderBoard();
+  store.onUpdate((what) => {
+    if (what === 'connection') renderStatus();
+    else if (what === 'meta') renderGame();
+    else { renderPeople(); renderBoard(); if (store.ended) renderGame(); }
+  });
+  renderStatus(); renderPeople(); renderBoard(); renderGame();
   return root;
 }
 
@@ -84,4 +111,25 @@ function QRCard(text, caption, subtitle) {
   const matrix = qrMatrix(text);
   if (matrix) square.innerHTML = `<svg viewBox="0 0 ${matrix.count} ${matrix.count}" role="img" aria-label="QR code to join">${qrPatternSVG(matrix)}</svg>`;
   return h('div', { class: 'qrcard' }, square, h('div', { class: 'qrcap' }, shield(), h('div', {}, h('b', {}, caption), h('span', {}, subtitle))));
+}
+
+/** The projector's end screen: what happened in the game. */
+function GameOverSummary(store, onNewGame) {
+  const msgs = store.messages, people = Object.values(store.users);
+  const name = (id) => (store.users[id] ? store.users[id].name : 'Someone');
+  const sentBy = {};
+  msgs.forEach((m) => { sentBy[m.from] = (sentBy[m.from] || 0) + 1; });
+  const top = Object.entries(sentBy).sort((a, b) => b[1] - a[1])[0];
+  const pairs = new Set(msgs.map((m) => [m.from, m.to].sort().join('|')));
+  const stat = (value, label) => h('div', { class: 'gstat' }, h('b', {}, String(value)), h('span', {}, label));
+  return h('section', { class: 'gameover-banner' },
+    h('div', { class: 'row-line' }, h('span', { class: 'gicon' }, icon('trophy')), h('div', { class: 'grow' }, h('h2', {}, 'Game Over'),
+      h('p', {}, "Every message is still locked. Nobody, not even this laptop, can read the ones that weren't sent to them.")),
+      h('button', { class: 'pbtn', type: 'button', onclick: onNewGame }, icon('rotate-ccw'), 'New Game')),
+    h('div', { class: 'gstats' },
+      stat(people.length, people.length === 1 ? 'player' : 'players'),
+      stat(msgs.length, msgs.length === 1 ? 'secret sent' : 'secrets sent'),
+      stat(pairs.size, pairs.size === 1 ? 'conversation' : 'conversations'),
+      stat(0, 'read by anyone else'),
+      top ? stat(name(top[0]), `most secrets (${top[1]})`) : null));
 }

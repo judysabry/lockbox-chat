@@ -59,9 +59,22 @@ function MessagesView(model) {
 
   store.onUpdate((what) => {
     renderSidebar();
-    if (ui.selection && ui.selection.kind === 'key') { if (what === 'connection') return; return; }
+    if (what === 'meta') showGameOver();
+    if (ui.selection && ui.selection.kind === 'key') return;
     renderDetail(false);
   });
+
+  // End Game: show the end screen once; "See my chats" closes it, but sending stays off.
+  let gameOverShown = false;
+  function showGameOver() {
+    document.body.classList.toggle('ended', store.ended);
+    if (!store.ended) { gameOverShown = false; document.querySelectorAll('.gameover').forEach((g) => g.remove()); return; }
+    if (gameOverShown) return;
+    gameOverShown = true;
+    closePopover();
+    const overlay = GameOverView(model, () => overlay.remove());
+    document.body.append(overlay);
+  }
   // A new secret for me while I'm looking elsewhere
   let known = null;
   store.onUpdate((what) => {
@@ -81,4 +94,21 @@ function MessagesView(model) {
   renderSidebar();
   renderDetail(true);
   return root;
+}
+
+/** A student's end screen. */
+function GameOverView(model, onClose) {
+  const { store, me } = model;
+  const sent = store.messages.filter((m) => m.from === me.id).length;
+  const got = store.messages.filter((m) => m.to === me.id).length;
+  const friends = new Set(store.messages.filter((m) => m.from === me.id || m.to === me.id).map((m) => (m.from === me.id ? m.to : m.from))).size;
+  const stat = (value, label) => h('div', { class: 'gstat' }, h('b', {}, String(value)), h('span', {}, label));
+  return h('div', { class: 'gameover', role: 'dialog', 'aria-label': 'Game over' },
+    h('div', { class: 'gcard' },
+      shield(),
+      h('h1', {}, 'Game Over'),
+      h('p', { class: 'dim' }, 'Your teacher ended the game.'),
+      h('div', { class: 'gstats' }, stat(sent, 'secrets you sent'), stat(got, 'secrets you got'), stat(friends, friends === 1 ? 'person you talked to' : 'people you talked to'), stat(store.messages.length, 'in the whole class')),
+      h('p', { class: 'gnote' }, icon('lock'), h('span', {}, 'Every message is still locked with 2048-bit RSA. Only your phone has your private key, so only you could read what was sent to you.')),
+      h('button', { class: 'pbtn wide', type: 'button', onclick: onClose }, 'See My Chats')));
 }

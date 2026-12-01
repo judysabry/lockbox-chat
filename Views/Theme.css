@@ -28,6 +28,7 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { background: var(--top); }
 body { margin: 0; min-height: 100vh; color: var(--label); font: 17px/1.35 var(--font); -webkit-font-smoothing: antialiased;
   padding: env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(16px,env(safe-area-inset-left,0px)); }
@@ -223,6 +224,29 @@ svg.lucide.tiny { width: 12px; height: 12px; vertical-align: -1px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .lc .v { min-width: 0; }
 .keypane .lc .v { font: 12px/1.4 var(--mono); max-width: 70%; }
+
+/* ---------- End Game ---------- */
+.pbtn.danger { background: var(--red); box-shadow: 0 4px 16px rgba(255,59,48,.3); }
+.gameover { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.35); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); animation: fade .3s ease; }
+@keyframes fade { from { opacity: 0; } }
+.gcard { width: min(440px, 100%); display: grid; justify-items: center; gap: 12px; text-align: center; padding: 28px 22px 22px; border-radius: 30px;
+  background: linear-gradient(180deg, var(--group) 40%, color-mix(in srgb, var(--mint) 45%, var(--group))); box-shadow: 0 20px 60px rgba(0,0,0,.3); animation: rise .45s cubic-bezier(.2,.9,.3,1.2); }
+@keyframes rise { from { transform: translateY(30px) scale(.96); opacity: 0; } }
+.gcard .shield { width: 84px; height: 84px; }
+.gcard h1 { margin: 0; font-size: 32px; font-weight: 700; }
+.gstats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; width: 100%; }
+.gstat { display: grid; gap: 2px; padding: 12px 10px; border-radius: 18px; background: var(--fill); text-align: center; }
+.gstat b { font-size: 26px; font-variant-numeric: tabular-nums; word-break: break-word; }
+.gstat span { font-size: 13px; color: var(--label2); }
+.gnote { display: flex; gap: 8px; align-items: flex-start; text-align: left; font-size: 14px; color: var(--label2); }
+.gnote svg.lucide { width: 16px; height: 16px; margin-top: 2px; color: var(--lockbox); }
+.endednote { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: var(--label2); padding: 10px; }
+.gameover-banner { display: grid; gap: 16px; padding: 22px 24px; border-radius: 28px; background: var(--group); box-shadow: 0 0 0 2px var(--red), 0 10px 40px rgba(0,0,0,.12); animation: rise .45s ease; }
+.gameover-banner h2 { margin: 0; font-size: 30px; }
+.gameover-banner p { color: var(--label2); }
+.gameover-banner .gstats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.gicon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,59,48,.12); color: var(--red); flex: none; }
+.gicon svg.lucide { width: 28px; height: 28px; }
 
 /* ---------- Projector ---------- */
 body.projector { padding-inline: max(20px, env(safe-area-inset-left,0px)) max(20px, env(safe-area-inset-right,0px)); }

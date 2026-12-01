@@ -136,6 +136,13 @@ function ConversationView(model, ui, selection, actions) {
     if (atBottom || !update.done) requestAnimationFrame(() => { scroller.scrollTop = scroller.scrollHeight; });
     update.done = true;
     if (sendButton && !store.users[selection.id]) sendButton.disabled = true;
+    if (composer) {
+      // After End Game the chat is read-only.
+      composer.querySelector('.cbar').hidden = store.ended;
+      if (store.ended && !composer.querySelector('.endednote')) composer.append(h('div', { class: 'endednote' }, icon('flag'), 'The game has ended. Messages stay locked.'));
+      if (!store.ended) composer.querySelectorAll('.endednote').forEach((n) => n.remove());
+      preview.hidden = store.ended || !preview.childNodes.length;
+    }
   }
 
   update();

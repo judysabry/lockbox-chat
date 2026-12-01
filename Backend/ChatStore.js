@@ -3,7 +3,7 @@
 //  LockBox
 //
 //  The class chat backend. People and messages live in a Firebase Realtime Database:
-//    rooms/<CODE>/meta                 when the class was made
+//    rooms/<CODE>/meta                 { created, ended }  ← ended is set by End Game
 //    rooms/<CODE>/users/<id>          { name, e, n, online }   ← public keys only
 //    rooms/<CODE>/msgs/<id>           { from, to, c, e, n, t } ← c is LockBox Base64, never plain text
 //  Private keys never leave the phone: see Device below.
@@ -26,6 +26,7 @@ class ChatStore {
     this.ref = ChatStore.database(databaseURL).ref('rooms/' + code);
     this.users = {};
     this.messages = [];
+    this.meta = {};
     this.connection = 'connecting';
     this.listeners = new Set();
   }
@@ -49,6 +50,7 @@ class ChatStore {
 
   /** Starts live updates of people and messages. */
   subscribe() {
+    this.ref.child('meta').on('value', (s) => { this.meta = s.val() || {}; this.notify('meta'); });
     this.ref.child('users').on('value', (s) => { this.users = ChatStore.parseUsers(s.val()); this.notify('users'); },
       () => { this.connection = 'error'; this.notify('connection'); });
     this.ref.child('msgs').limitToLast(500).on('value', (s) => { this.messages = ChatStore.parseMessages(s.val()); this.notify('messages'); });
@@ -68,6 +70,7 @@ class ChatStore {
 
   /** Locks the text with the receiver's public key (LockBox PublicKey.encrypt), then sends only the Base64. */
   send(fromId, to, text) {
+    if (this.ended) throw new Error('The game has ended, so no more messages can be sent.');
     const publicKey = new PublicKey(to.e, to.n);
     const c = publicKey.encrypt(text);
     const ref = this.ref.child('msgs').push();
@@ -77,6 +80,11 @@ class ChatStore {
   }
 
   clearMessages() { return this.ref.child('msgs').remove(); }
+
+  /** End Game: every phone shows the end screen and stops sending. Messages stay as they are (locked). */
+  get ended() { return !!this.meta.ended; }
+  endGame() { return this.ref.child('meta/ended').set(firebase.database.ServerValue.TIMESTAMP); }
+  resumeGame() { return this.ref.child('meta/ended').remove(); }
 
   static parseUsers(value) {
     const out = {};

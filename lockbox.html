@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>LockBox</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="https://unpkg.com/lucide@0.344.0/dist/umd/lucide.min.js"></script>
+<style>
+/* A web port of the LockBox iOS app: same tabs, steps, maths, wording and look. */
+:root{
+  --teal:#058C78;
+  --label:#000; --label2:rgba(60,60,67,.62); --label3:rgba(60,60,67,.32);
+  --sep:rgba(60,60,67,.18); --group:#ffffff; --top:#ffffff; --mint:#86e3dc;
+  --fill:rgba(120,120,128,.12); --green:#34C759; --red:#FF3B30;
+  --glass:rgba(255,255,255,.62); --glassb:rgba(255,255,255,.95); --elev:#ffffff; --cut:#ffffff;
+  --shadow:0 2px 14px rgba(0,0,0,.08);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI",Roboto,system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --label:#fff; --label2:rgba(235,235,245,.62); --label3:rgba(235,235,245,.3);
+  --sep:rgba(84,84,88,.6); --group:#1c1c1e; --top:#000; --mint:#0c4a45;
+  --fill:rgba(118,118,128,.24); --green:#30D158; --red:#FF453A;
+  --glass:rgba(44,44,48,.62); --glassb:rgba(255,255,255,.14); --elev:#2c2c2e; --cut:#000;
+  --shadow:0 2px 14px rgba(0,0,0,.4); color-scheme:dark}}
+*{box-sizing:border-box}
+html{background:var(--top)}
+body{margin:0;min-height:100vh;color:var(--label);font:17px/1.35 var(--font);-webkit-font-smoothing:antialiased;
+  padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(16px,env(safe-area-inset-left,0px))}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,var(--top) 0%,var(--top) 22%,var(--mint) 100%)}
+p{margin:0}
+svg.lucide{width:18px;height:18px;flex:none}
+.page{max-width:600px;margin:0 auto;padding-block:10px 120px;display:grid;gap:20px}
+
+/* hero: lock.shield.fill, LockBox, subtitle */
+.hero{display:grid;justify-items:center;text-align:center}
+.shield{color:var(--label)}
+.hero .shield{width:clamp(120px,42vw,200px);height:clamp(120px,42vw,200px)}
+.hero h1{font-size:34px;font-weight:400;margin:0;line-height:1.2}
+.hero p{font-size:17px}
+
+/* toolbar: segmented picker + circle button in glass */
+.toolbar{display:flex;gap:10px;align-items:center}
+.seg{flex:1;display:flex;padding:4px;border-radius:999px;background:var(--glass);border:.5px solid var(--glassb);backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);box-shadow:var(--shadow)}
+.seg button{flex:1;font:500 14px var(--font);border:0;background:none;color:var(--label);padding:7px 10px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--group);box-shadow:0 1px 6px rgba(0,0,0,.14);font-weight:600}
+.circ{width:44px;height:44px;padding:0;border-radius:50%;flex:none}
+
+/* Form sections */
+.form{display:grid;gap:24px}
+.sec{display:grid;gap:7px}
+.sh{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 16px;font-size:15px;font-weight:600;color:var(--label2)}
+.group{background:var(--group);border-radius:24px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.06),0 0 0 .5px var(--sep)}
+.cell{position:relative;padding:12px 16px;min-height:48px;display:flex;align-items:center;gap:10px}
+.cell+.cell::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}
+.cell.col{display:grid;align-items:start;gap:8px}
+.lc{justify-content:space-between}
+.lc .v{color:var(--label2);font-variant-numeric:tabular-nums;text-align:right;word-break:break-all}
+.foot{padding:0 16px;font-size:13px;color:var(--label2)}
+.infobtn{border:0;background:none;color:var(--label);padding:4px;margin:-4px;cursor:pointer;display:inline-flex;border-radius:50%}
+.infobtn svg.lucide{width:20px;height:20px}
+.cell input,.cell textarea{width:100%;border:0;background:transparent;font:inherit;color:var(--label);outline:none;resize:none;padding:0;min-width:0}
+.cell textarea{min-height:24px;field-sizing:content}
+.cell input.bad{color:var(--red)}
+::placeholder{color:var(--label3)}
+.mono{font-family:var(--mono)}
+.sel{user-select:text;-webkit-user-select:text;word-break:break-all}
+
+/* buttons */
+.gbtn,.pbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:500 16px var(--font);padding:10px 16px;border-radius:999px;cursor:pointer;text-decoration:none;transition:transform .12s ease,opacity .2s;white-space:nowrap}
+.gbtn{color:var(--label);border:.5px solid var(--glassb);background:var(--glass);backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);box-shadow:var(--shadow)}
+.group .gbtn{background:var(--fill);border-color:transparent;box-shadow:none;backdrop-filter:none}
+.pbtn{color:#fff;background:var(--teal);border:0;box-shadow:0 4px 16px rgba(5,140,120,.32)}
+.gbtn:active,.pbtn:active{transform:scale(.96)}
+.gbtn.sm{font-size:15px;padding:7px 14px}
+button:disabled{opacity:.38;cursor:default;transform:none}
+button:focus-visible,a:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.group:focus-within{box-shadow:0 0 0 2px var(--teal)}
+.nav{justify-content:space-between}
+.stepper{display:inline-flex;border-radius:9px;background:var(--fill);flex:none}
+.stepper button{width:46px;height:32px;border:0;background:none;color:var(--label);display:grid;place-items:center;cursor:pointer}
+.stepper button+button{border-left:.5px solid var(--sep)}
+.done .ok{color:var(--green);display:inline-flex}
+.done .ok svg.lucide{width:22px;height:22px}
+.done .sum{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.errl{display:flex;align-items:center;gap:6px;color:var(--red);font-size:13px}
+.redl{display:flex;align-items:center;gap:8px;color:var(--red)}
+.statl{display:flex;align-items:center;gap:8px;color:var(--label2)}
+.grid2{display:grid;grid-template-columns:auto 1fr;gap:10px 20px;width:100%;padding:5px 0}
+.grid2 .div{grid-column:1/-1;border-top:.5px solid var(--sep)}
+.grid2 .k{font-weight:700}
+.ctable{display:grid;grid-template-columns:auto auto 1fr;gap:0 20px;width:100%;padding:5px 0;font-variant-numeric:tabular-nums}
+.ctable>span{padding:6px 0;border-bottom:.5px solid var(--sep)}
+.ctable>span:nth-last-child(-n+3){border-bottom:0}
+.ctable .hd{font-weight:700;color:var(--label2)}
+
+/* popover, menu, toast, tab bar, sheets */
+.pop{position:absolute;z-index:50;background:var(--elev);border-radius:18px;padding:14px 16px;box-shadow:0 12px 44px rgba(0,0,0,.25);display:grid;gap:10px;font-size:15px;line-height:1.4}
+.pop b{font-size:17px}
+.pop pre{margin:0;font:13px/1.45 var(--mono);background:var(--fill);padding:8px 10px;border-radius:8px;white-space:pre-wrap;word-break:break-all}
+.menu{position:absolute;z-index:50;background:var(--elev);border-radius:16px;box-shadow:0 12px 44px rgba(0,0,0,.25);min-width:250px;overflow:hidden}
+.menu button{display:flex;align-items:center;gap:12px;width:100%;padding:11px 16px;border:0;background:none;color:var(--label);font:16px var(--font);text-align:left;cursor:pointer}
+.menu button+button{border-top:.5px solid var(--sep)}
+.menu button:hover{background:var(--fill)}
+.menu small{display:block;color:var(--label2);font-size:13px}
+.toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:80;display:flex;align-items:center;gap:8px;font-weight:600;padding:11px 18px;border-radius:999px;background:var(--glass);border:.5px solid var(--glassb);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);box-shadow:0 8px 30px rgba(0,0,0,.18);max-width:calc(100% - 32px)}
+.tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:30;display:flex;gap:2px;padding:5px;border-radius:999px;background:var(--glass);border:.5px solid var(--glassb);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);box-shadow:0 8px 30px rgba(0,0,0,.16)}
+.tabbar button{display:grid;justify-items:center;gap:2px;font:500 11px var(--font);color:var(--label2);background:none;border:0;padding:7px 26px;border-radius:999px;cursor:pointer}
+.tabbar button svg.lucide{width:24px;height:24px}
+.tabbar button[aria-selected="true"]{color:var(--label);background:var(--fill)}
+.sheet{position:fixed;inset:0;z-index:70;display:grid;grid-template-rows:auto 1fr;background:var(--top)}
+.sheet::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,var(--top),var(--mint))}
+.sheet.dark{background:#000}
+.sheet.dark::before{display:none}
+.sbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px}
+.sbar b{font-size:17px}
+.sheet.dark .sbar b{color:#fff}
+.sbody{display:grid;place-items:center;padding:16px;overflow:auto;position:relative}
+.sheet video{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.reticle{position:relative;width:min(70vw,300px);aspect-ratio:1;border:3px solid rgba(255,255,255,.9);border-radius:28px;box-shadow:0 0 0 9999px rgba(0,0,0,.35)}
+.unavail{display:grid;justify-items:center;gap:8px;text-align:center;color:var(--label2);max-width:320px}
+.unavail svg.lucide{width:44px;height:44px}
+.unavail b{color:var(--label);font-size:22px}
+
+/* QR card, as in QRCodeCard.swift */
+.qrcard{background:#fff;color:#000;border-radius:24px;padding:16px;border:1px solid rgba(128,128,128,.3);display:grid;gap:14px;position:relative;width:100%;max-width:310px;justify-self:center}
+.qrsq{background:var(--teal);border-radius:20px;padding:7%;position:relative}
+.qrsq svg{display:block;width:100%;height:auto}
+.qrcap{display:flex;align-items:center;gap:10px}
+.qrcap .shield{width:30px;height:30px;color:var(--teal);--cut:#fff;flex:none}
+.qrcap b{display:block;font-size:15px}
+.qrcap span{display:block;font:12px var(--mono);color:#666;word-break:break-all}
+.corner{position:absolute;width:36px;height:36px;border-radius:50%;border:0;color:#fff;cursor:pointer;display:grid;place-items:center;background:linear-gradient(135deg,rgba(0,0,0,.45),rgba(0,0,0,.1));box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.corner svg.lucide{width:16px;height:16px;stroke-width:2.5}
+.corner.tr{top:5px;right:5px}.corner.br{bottom:5px;right:5px}
+.qrcard.exp .qrcap{padding-right:36px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav class="tabbar" id="tabbar" role="tablist" aria-label="Tabs"></nav>
+
+<script>
+/* ===================== DOM helpers ===================== */
+const $=s=>document.querySelector(s);
+const NS='http://www.w3.org/2000/svg';
+function h(tag,attrs,...kids){
+  const e=document.createElement(tag);
+  for(const [k,v] of Object.entries(attrs||{})){
+    if(v===false||v==null) continue;
+    if(k==='class') e.className=v;
+    else if(k.startsWith('on')) e.addEventListener(k.slice(2),v);
+    else e.setAttribute(k,v===true?'':v);
+  }
+  for(const k of kids.flat()){ if(k==null||k===false) continue; e.append(k instanceof Node?k:String(k)); }
+  return e;
+}
+const ic=name=>h('i',{'data-lucide':name});
+let iconQueued=false;
+new MutationObserver(()=>{if(iconQueued||!window.lucide)return;iconQueued=true;requestAnimationFrame(()=>{iconQueued=false;try{lucide.createIcons();}catch(e){}});})
+  .observe(document.body,{childList:true,subtree:true});
+const SHIELD='<path d="M32 3 55 11.5v17.8c0 14.6-9.6 26-23 31.7C18.6 55.3 9 43.9 9 29.3V11.5Z" fill="currentColor"/><rect x="21.5" y="29" width="21" height="15.5" rx="3.6" fill="var(--cut)"/><path d="M26 29.6v-4.3a6 6 0 0 1 12 0v4.3" fill="none" stroke="var(--cut)" stroke-width="3.6" stroke-linecap="round"/><circle cx="32" cy="36.4" r="2.3" fill="currentColor"/>';
+function shield(){const s=document.createElementNS(NS,'svg');s.setAttribute('viewBox','0 0 64 64');s.setAttribute('class','shield');s.setAttribute('aria-hidden','true');s.innerHTML=SHIELD;return s;}
+const store={get(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+function toast(text,icon='check-circle-2'){document.querySelectorAll('.toast').forEach(t=>t.remove());const t=h('div',{class:'toast',role:'status'},ic(icon),text);document.body.append(t);setTimeout(()=>t.remove(),2600);}
+
+/* InfoHeader: title + info.circle that shows a small popup */
+let openPop=null;
+function closePop(){if(openPop){openPop.remove();openPop=null;}}
+document.addEventListener('click',e=>{if(openPop&&!openPop.contains(e.target))closePop();});
+addEventListener('resize',closePop);
+function placePop(p,anchor,alignRight=true){
+  document.body.append(p);openPop=p;
+  const r=anchor.getBoundingClientRect(),w=Math.min(p.offsetWidth||300,innerWidth-24);
+  const left=alignRight?r.right-w+8:r.left;
+  p.style.left=(Math.max(12,Math.min(left,innerWidth-w-12))+scrollX)+'px';p.style.top=(r.bottom+8+scrollY)+'px';
+}
+function infoHeader(title,explanation,calculation){
+  const b=h('button',{class:'infobtn','aria-label':'About '+title,type:'button'},ic('info'));
+  b.addEventListener('click',e=>{e.stopPropagation();const mine=openPop&&openPop.dataset.for===title;closePop();if(mine)return;
+    const p=h('div',{class:'pop',role:'dialog','data-for':title,style:'width:min(300px,calc(100vw - 24px))'},h('b',{},title),h('p',{},explanation),calculation?h('pre',{},calculation):null);
+    placePop(p,b);});
+  return h('div',{class:'sh'},h('span',{},title),b);
+}
+function section(header,cells,footer){
+  return h('section',{class:'sec'},header||null,h('div',{class:'group'},...cells),footer?h('div',{class:'foot'},footer):null);
+}
+const cell=(...k)=>h('div',{class:'cell'},...k);
+const colCell=(...k)=>h('div',{class:'cell col'},...k);
+const labeled=(label,value)=>h('div',{class:'cell lc'},h('span',{},label),h('span',{class:'v'},String(value)));
+
+/* StepNavigation + CompletedStepRow (StepRows.swift) */
+function stepNavigation({back,nextTitle='Next Step',nextIcon='arrow-right',nextEnabled=true,next}){
+  return h('div',{class:'cell nav'},
+    back?h('button',{class:'gbtn',type:'button',onclick:back},ic('arrow-left'),'Back'):h('span',{}),
+    h('button',{class:'pbtn',type:'button',onclick:next,disabled:!nextEnabled},nextTitle,ic(nextIcon)));
+}
+const completedStepRow=(summary,edit)=>h('div',{class:'cell done'},h('span',{class:'ok'},ic('check-circle-2')),h('span',{class:'sum'},summary),
+  h('button',{class:'gbtn sm',type:'button',onclick:edit},'Edit'));
+
+/* ===================== BigUInt + primes (BigUInt+Prime.swift) ===================== */
+const bitWidth=n=>n===0n?0:n.toString(2).length;
+function modPow(b,e,m){if(m===1n)return 0n;let r=1n;b%=m;while(e>0n){if(e&1n)r=r*b%m;e>>=1n;b=b*b%m;}return r;}
+function gcd(a,b){while(b){[a,b]=[b,a%b];}return a;}
+function inverse(a,m){if(m<=0n)return null;let [o,r]=[a%m,m],[os,s]=[1n,0n];while(r){const q=o/r;[o,r]=[r,o-q*r];[os,s]=[s,os-q*s];}if(o!==1n)return null;return ((os%m)+m)%m;}
+const SMALL=[2n,3n,5n,7n,11n,13n,17n,19n,23n,29n,31n,37n];
+function isPrime(n){
+  if(n<2n)return false;
+  for(const p of SMALL){if(n===p)return true;if(n%p===0n)return false;}
+  let d=n-1n,s=0;while((d&1n)===0n){d>>=1n;s++;}
+  outer:for(const a of SMALL){let x=modPow(a,d,n);if(x===1n||x===n-1n)continue;for(let i=1;i<s;i++){x=x*x%n;if(x===n-1n)continue outer;}return false;}
+  return true;
+}
+function nextPrime(v){if(v<2n)return 2n;let c=v+1n;if(c%2n===0n)c+=1n;while(!isPrime(c))c+=2n;return c;}
+function previousPrime(v){if(v<=2n)return null;if(v===3n)return 2n;let c=v-1n;if(c%2n===0n)c-=1n;while(!isPrime(c)){if(c<=3n)break;c-=2n;}return c;}
+function randomExactWidth(bits){const bytes=crypto.getRandomValues(new Uint8Array(Math.ceil(bits/8)));let n=0n;for(const b of bytes)n=(n<<8n)|BigInt(b);n&=(1n<<BigInt(bits))-1n;return n|(1n<<BigInt(bits-1));}
+function randomPrime(bits){for(;;){let c=randomExactWidth(bits)|1n;if(c%3n===0n||c%5n===0n||c%7n===0n||c%11n===0n){if(c>11n)continue;}if(isPrime(c))return c;}}
+
+/* ===================== Settings (Settings.swift) ===================== */
+const saved=store.get('lockbox-key');
+const S={p:61n,q:53n,e:65537n,d:0n,message:''};
+if(saved&&saved.p){try{S.p=BigInt(saved.p);S.q=BigInt(saved.q);S.e=BigInt(saved.e);}catch(e){}}
+const modulo=()=>S.p*S.q;
+const totient=()=>(S.p>1n&&S.q>1n)?(S.p-1n)*(S.q-1n):0n;
+function updateDecryptionExponent(){const t=totient();S.d=t>0n?(inverse(S.e,t)??0n):0n;store.set('lockbox-key',{p:String(S.p),q:String(S.q),e:String(S.e)});}
+function setFirstPrime(v){S.p=v;updateDecryptionExponent();}
+function setSecondPrime(v){S.q=v;updateDecryptionExponent();}
+function setEncryptionExponent(v){const t=totient();if(!(v>1n&&gcd(v,t)===1n))return;S.e=v;updateDecryptionExponent();}
+function generateKey(bits=32){
+  setFirstPrime(randomPrime(bits));
+  let q=randomPrime(bits);while(q===S.p)q=randomPrime(bits);
+  setSecondPrime(q);S.e=65537n;updateDecryptionExponent();
+  if(S.d===0n)nextEncryptionExponent();
+}
+function nextEncryptionExponent(){const t=totient();if(t<=0n)return;let c=S.e+1n;while(gcd(c,t)!==1n)c+=1n;setEncryptionExponent(c);}
+function previousEncryptionExponent(){const t=totient();if(t<=0n)return;let c=S.e-1n;while(c>2n&&gcd(c,t)!==1n)c-=1n;if(c>2n)setEncryptionExponent(c);}
+const isConfigured=()=>S.p>1n&&S.q>1n&&S.p!==S.q&&S.d>0n&&modulo()>0n;
+updateDecryptionExponent();
+
+/* ===================== Encryption (RSAKey+Encryption.swift) ===================== */
+const ERR={keyNotReady:"Key isn't ready. Pick two different primes and a valid encryption exponent.",
+  modulusTooSmall:'Modulo is too small. It must be at least 256.',
+  invalidCiphertext:"This isn't a valid encrypted message for the current key.",
+  notUTF8:"Decrypted bytes aren't valid text. The key may not match."};
+const plainBlockSize=n=>Math.floor((bitWidth(n)-1)/8);
+const cipherBlockSize=n=>Math.floor((bitWidth(n)+7)/8);
+function serialize(n){if(n===0n)return [];let hx=n.toString(16);if(hx.length%2)hx='0'+hx;return hx.match(/../g).map(x=>parseInt(x,16));}
+const leftPadded=(a,len)=>a.length>=len?a:new Array(len-a.length).fill(0).concat(a);
+const fromBytes=a=>{let n=0n;for(const b of a)n=(n<<8n)|BigInt(b);return n;};
+function toBase64(bytes){let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode(...bytes.slice(i,i+0x8000));return btoa(s);}
+function fromBase64(str){if(str.length%4!==0||!/^[A-Za-z0-9+/]*={0,2}$/.test(str))return null;try{return Array.from(atob(str),c=>c.charCodeAt(0));}catch(e){return null;}}
+function encrypt(text){
+  if(!isConfigured())throw new Error(ERR.keyNotReady);
+  const n=modulo(),pbs=plainBlockSize(n),cbs=cipherBlockSize(n);
+  if(pbs<=0)throw new Error(ERR.modulusTooSmall);
+  const bytes=Array.from(new TextEncoder().encode(text));let out=[];
+  for(let i=0;i<bytes.length;i+=pbs){const m=fromBytes(bytes.slice(i,i+pbs));out=out.concat(leftPadded(serialize(modPow(m,S.e,n)),cbs));}
+  return toBase64(out);
+}
+function decryptWithKey(d,n,ciphertext){
+  if(!(d>0n&&n>0n))throw new Error(ERR.keyNotReady);
+  const pbs=plainBlockSize(n),cbs=cipherBlockSize(n);
+  if(pbs<=0)throw new Error(ERR.modulusTooSmall);
+  const data=fromBase64(ciphertext.trim());
+  if(!data||data.length%cbs!==0)throw new Error(ERR.invalidCiphertext);
+  let out=[];
+  for(let i=0;i<data.length;i+=cbs){
+    const c=fromBytes(data.slice(i,i+cbs));if(c>=n)throw new Error(ERR.invalidCiphertext);
+    const m=serialize(modPow(c,d,n));out=out.concat(i+cbs===data.length?m:leftPadded(m,pbs));
+  }
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array(out));}catch(e){throw new Error(ERR.notUTF8);}
+}
+const encryptedMessage=()=>{try{return {ok:encrypt(S.message)};}catch(e){return {err:e.message};}};
+
+/* ===================== Key validation (KeyValidation.swift) ===================== */
+const MIN_MODULO=256n;
+function parseNumber(text){const t=text.trim();if(!t)return {err:'Enter a number.'};if(!/^[0-9]+$/.test(t))return {err:'Only digits 0–9 are allowed.'};return {v:BigInt(t)};}
+function primeError(v){if(v<2n)return 'Must be 2 or more.';if(!isPrime(v))return `${v} isn't prime. It must only be divisible by 1 and itself.`;return null;}
+function firstPrimeError(t){const r=parseNumber(t);return r.err||primeError(r.v);}
+function secondPrimeError(t,p){const r=parseNumber(t);if(r.err)return r.err;const q=r.v;const pe=primeError(q);if(pe)return pe;
+  if(q===p)return `q must be different from p (${p}).`;if(p*q<MIN_MODULO)return `p × q = ${p*q} is too small. It must be at least ${MIN_MODULO} so each byte fits in a block.`;return null;}
+function encryptionExponentError(t,tot){const r=parseNumber(t);if(r.err)return r.err;const e=r.v;if(e<=1n)return 'e must be greater than 1.';
+  const g=gcd(e,tot);if(g!==1n)return `e shares a factor with φ(n) = ${tot} (gcd = ${g}). It must be 1, so there is a matching d.`;return null;}
+
+/* ===================== QR code (QRCode.swift + QRCodeCard.swift) ===================== */
+const qrString=(d,n)=>`lockbox://key?d=${d}&n=${n}`;
+function parseKeyQR(text){const m=/^lockbox:\/\/key\?(.*)$/.exec(String(text||'').trim());if(!m)return null;const q=new URLSearchParams(m[1]);
+  const d=q.get('d'),n=q.get('n');if(!/^[0-9]+$/.test(d||'')||!/^[0-9]+$/.test(n||''))return null;return {d:BigInt(d),n:BigInt(n)};}
+function qrMatrix(text){
+  for(const lvl of [QRCode.CorrectLevel.H,QRCode.CorrectLevel.Q,QRCode.CorrectLevel.M]){
+    try{const q=new QRCode(document.createElement('div'),{text,width:64,height:64,correctLevel:lvl});const m=q._oQRCode;return {N:m.getModuleCount(),dark:(r,c)=>m.isDark(r,c)};}catch(e){}
+  }
+  return null;
+}
+const KEY_ICON='<path d="M2 18v3c0 .6.4 1 1 1h4v-3h3v-3h2l1.4-1.4a6.5 6.5 0 1 0-4-4Z" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16.5" cy="7.5" r="1.2" fill="#fff"/>';
+function qrModulesSVG(mat){
+  const N=mat.N,c=N/2,hole=N*0.13;const fin=(r,k)=>(r<7&&k<7)||(r<7&&k>=N-7)||(r>=N-7&&k<7);let d='';
+  for(let r=0;r<N;r++)for(let k=0;k<N;k++){if(!mat.dark(r,k)||fin(r,k))continue;if(Math.hypot(k+.5-c,r+.5-c)<hole)continue;d+=`<rect x="${k+.06}" y="${r+.06}" width=".88" height=".88" rx=".3"/>`;}
+  for(const [r,k] of [[0,0],[0,N-7],[N-7,0]])d+=`<rect x="${k+.5}" y="${r+.5}" width="6" height="6" rx="1.6" fill="none" stroke="#fff" stroke-width="1"/><rect x="${k+2}" y="${r+2}" width="3" height="3" rx=".9"/>`;
+  const s=N*0.11;
+  return `<g fill="#fff">${d}</g><g transform="translate(${c-s/2} ${c-s/2}) scale(${s/24})">${KEY_ICON}</g>`;
+}
+function qrCodeCard(key,{onShare,onExpand}={}){
+  const mat=qrMatrix(qrString(key.d,key.n));
+  const sq=h('div',{class:'qrsq'});
+  if(mat)sq.innerHTML=`<svg viewBox="0 0 ${mat.N} ${mat.N}" role="img" aria-label="Decryption key QR code">${qrModulesSVG(mat)}</svg>`;
+  return h('div',{class:'qrcard'+(onExpand?' exp':'')},sq,
+    h('div',{class:'qrcap'},shield(),h('div',{},h('b',{},'LockBox Decryption Key'),h('span',{},`(d, n) = (${key.d}, ${key.n})`))),
+    onShare?h('button',{class:'corner tr',type:'button','aria-label':'Share QR Code',onclick:onShare},ic('share')):null,
+    onExpand?h('button',{class:'corner br',type:'button','aria-label':'Show Full Screen',onclick:onExpand},ic('maximize-2')):null);
+}
+/* The card as a PNG, so it can be shared to Messages or saved to Photos. */
+async function cardPNG(key){
+  const mat=qrMatrix(qrString(key.d,key.n));if(!mat)return null;
+  const W=360,pad=16,sq=W-pad*2,inner=sq*0.86,off=pad+sq*0.07,capY=pad+sq+30,H=capY+44;
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const sub=`(d, n) = (${key.d}, ${key.n})`;
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W*3}" height="${H*3}" viewBox="0 0 ${W} ${H}">
+<rect x=".5" y=".5" width="${W-1}" height="${H-1}" rx="24" fill="#fff" stroke="#ccc"/>
+<rect x="${pad}" y="${pad}" width="${sq}" height="${sq}" rx="20" fill="#058C78"/>
+<svg x="${off}" y="${off}" width="${inner}" height="${inner}" viewBox="0 0 ${mat.N} ${mat.N}">${qrModulesSVG(mat)}</svg>
+<svg x="${pad}" y="${capY-8}" width="30" height="30" viewBox="0 0 64 64" style="--cut:#fff;color:#058C78">${SHIELD.replace(/currentColor/g,'#058C78').replace(/var\(--cut\)/g,'#fff')}</svg>
+<text x="${pad+40}" y="${capY+6}" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#000">LockBox Decryption Key</text>
+<text x="${pad+40}" y="${capY+24}" font-family="Menlo,monospace" font-size="${sub.length>40?9:11}" fill="#666">${esc(sub)}</text></svg>`;
+  const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  await img.decode();
+  const cv=document.createElement('canvas');cv.width=W*3;cv.height=H*3;cv.getContext('2d').drawImage(img,0,0);
+  return await new Promise(r=>cv.toBlob(r,'image/png'));
+}
+async function shareCard(key){
+  try{
+    const blob=await cardPNG(key);if(!blob)return;
+    const file=new File([blob],'LockBox Decryption Key.png',{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'LockBox Decryption Key'});return;}
+    const a=h('a',{href:URL.createObjectURL(blob),download:'LockBox Decryption Key.png'});document.body.append(a);a.click();a.remove();toast('Saved QR code image');
+  }catch(e){if(e&&e.name!=='AbortError')toast("Couldn't share the QR code",'alert-circle');}
+}
+function showFullScreenQR(key){
+  closePop();
+  const sh=h('div',{class:'sheet',role:'dialog','aria-label':'Scan Decryption Key'},
+    h('div',{class:'sbar'},h('button',{class:'gbtn circ',type:'button','aria-label':'Close',onclick:()=>sh.remove()},ic('x')),h('b',{},'Scan Decryption Key'),
+      h('button',{class:'gbtn circ',type:'button','aria-label':'Share',onclick:()=>shareCard(key)},ic('share'))),
+    h('div',{class:'sbody'},(()=>{const c=qrCodeCard(key);c.style.maxWidth='min(92vw, calc(100vh - 200px))';return c;})()));
+  document.body.append(sh);
+}
+/* QRScannerView: camera scanner for a decryption key */
+function openScanner(onScan,onFail){
+  closePop();
+  const video=h('video',{playsinline:true,muted:true,autoplay:true});
+  const body=h('div',{class:'sbody'});
+  let stream=null,raf=0,done=false;
+  const close=()=>{done=true;cancelAnimationFrame(raf);if(stream)stream.getTracks().forEach(t=>t.stop());sh.remove();};
+  const sh=h('div',{class:'sheet dark',role:'dialog','aria-label':'Scan Decryption Key'},
+    h('div',{class:'sbar',style:'position:relative;z-index:2'},h('button',{class:'gbtn circ',type:'button','aria-label':'Cancel',onclick:close},ic('x')),h('b',{},'Scan Decryption Key'),h('span',{style:'width:44px'})),body);
+  document.body.append(sh);
+  const unavailable=()=>{sh.classList.remove('dark');body.replaceChildren(h('div',{class:'unavail'},ic('camera'),h('b',{},'Camera Not Available'),h('p',{},'Allow camera access in Settings, or choose the QR code from Photos instead.')));};
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||typeof jsQR==='undefined'){unavailable();return;}
+  navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false}).then(s=>{
+    if(done){s.getTracks().forEach(t=>t.stop());return;}
+    stream=s;video.srcObject=s;body.replaceChildren(video,h('div',{class:'reticle'}));video.play().catch(()=>{});
+    const cv=document.createElement('canvas'),ctx=cv.getContext('2d',{willReadFrequently:true});
+    const tick=()=>{if(done)return;
+      if(video.readyState>=2&&video.videoWidth){const w=Math.min(640,video.videoWidth),hh=Math.round(video.videoHeight*w/video.videoWidth);cv.width=w;cv.height=hh;ctx.drawImage(video,0,0,w,hh);
+        const res=jsQR(ctx.getImageData(0,0,w,hh).data,w,hh,{inversionAttempts:'attemptBoth'});
+        const key=res&&parseKeyQR(res.data);if(key){close();onScan(key);return;}}
+      raf=requestAnimationFrame(tick);};
+    raf=requestAnimationFrame(tick);
+  }).catch(unavailable);
+}
+function readQRFromImage(file){
+  return new Promise(resolve=>{
+    const img=new Image();img.onload=()=>{
+      const max=1600,sc=Math.min(1,max/Math.max(img.width,img.height)),w=Math.round(img.width*sc),hh=Math.round(img.height*sc);
+      const cv=document.createElement('canvas');cv.width=w;cv.height=hh;const ctx=cv.getContext('2d');ctx.drawImage(img,0,0,w,hh);
+      const res=typeof jsQR!=='undefined'?jsQR(ctx.getImageData(0,0,w,hh).data,w,hh,{inversionAttempts:'attemptBoth'}):null;
+      URL.revokeObjectURL(img.src);resolve(res?res.data:null);};
+    img.onerror=()=>resolve(null);img.src=URL.createObjectURL(file);
+  });
+}
+
+/* ===================== App shell (ContentView.swift) ===================== */
+let tab='folder';
+const app=$('#app');
+function renderTabs(){
+  $('#tabbar').replaceChildren(...[['folder','Folder','folder'],['key','Key','key']].map(([k,l,i])=>
+    h('button',{role:'tab',type:'button','aria-selected':tab===k?'true':'false',onclick:()=>{if(tab!==k){tab=k;render();scrollTo(0,0);}}},ic(i),l)));
+}
+function render(){
+  closePop();renderTabs();
+  const page=h('div',{class:'page'},h('div',{class:'hero'},shield(),h('h1',{},'LockBox'),h('p',{},tab==='folder'?'Encryption and Decryption Demo':'Key Creation')),
+    tab==='folder'?fileView():keysView());
+  app.replaceChildren(page);
+}
+
+/* ===================== FileView ===================== */
+const F={mode:'Encrypt'};
+let enc={step:0};            // EncryptView: 0 message, 1 key, 2 result
+let dec=freshDecrypt();      // DecryptView
+function freshDecrypt(){return {step:0,ciphertext:'',dText:'',nText:'',scanError:null};}
+function fileView(){
+  const box=h('div',{class:'form'});
+  const seg=h('div',{class:'seg',role:'group','aria-label':'Select an option'},...['Encrypt','Decrypt'].map(o=>
+    h('button',{type:'button','aria-pressed':F.mode===o?'true':'false',onclick:()=>{if(F.mode!==o){F.mode=o;enc={step:0};dec=freshDecrypt();render();}}},o)));
+  const reset=h('button',{class:'gbtn circ',type:'button','aria-label':'Reset',onclick:()=>{if(F.mode==='Encrypt')S.message='';enc={step:0};dec=freshDecrypt();render();}},ic('rotate-ccw'));
+  box.append(h('div',{class:'toolbar'},seg,reset),F.mode==='Encrypt'?encryptView():decryptView());
+  return box;
+}
+
+/* ---------- EncryptView ---------- */
+function charDetails(str){
+  const chars=typeof Intl!=='undefined'&&Intl.Segmenter?Array.from(new Intl.Segmenter().segment(str),s=>s.segment):Array.from(str);
+  return chars.map(c=>{const v=c.codePointAt(0);return {c,dec:String(v),uni:'U+'+v.toString(16).toUpperCase().padStart(4,'0')};});
+}
+function characterExample(){
+  const first=charDetails(S.message)[0];if(!first)return '';
+  const bytes=Array.from(new TextEncoder().encode(first.c)).map(b=>b.toString(16).toUpperCase().padStart(2,'0')).join(' ');
+  return `"${first.c}" → Decimal ${first.dec}\n    → Unicode ${first.uni}\n    → UTF-8 bytes ${bytes}`;
+}
+function encryptView(){
+  const form=h('div',{class:'form'});
+  const go=s=>{enc.step=s;render();};
+  // Step 1 · Message
+  if(enc.step===0){
+    const inp=h('input',{id:'message',placeholder:'Enter Message',autocomplete:'off'});inp.value=S.message;
+    const tableBox=h('div',{});
+    const header=infoHeader('Step 1 · Message','The text to encrypt. It is turned into UTF-8 bytes, and the bytes are grouped into blocks small enough to be less than n.',
+      `Block size k = ${plainBlockSize(modulo())} byte(s)\nso every block m < n = ${modulo()}`);
+    const drawTable=()=>{
+      if(!S.message.length){tableBox.replaceChildren();return;}
+      const g=h('div',{class:'ctable'},h('span',{class:'hd'},'Char'),h('span',{class:'hd'},'Decimal'),h('span',{class:'hd'},'Unicode'));
+      charDetails(S.message).forEach(x=>g.append(h('span',{},x.c),h('span',{},x.dec),h('span',{},x.uni)));
+      tableBox.replaceChildren(section(infoHeader('Character Table','How the computer sees each character before it is encrypted. Char is the letter you typed, Decimal is its Unicode number, and Unicode is the same number in hexadecimal (base 16), written U+XXXX. Each character is then stored as 1–4 UTF-8 bytes.',characterExample()),
+        [colCell(g,stepNavigation({nextEnabled:S.message.length>0,next:()=>go(1)}))]));
+    };
+    inp.addEventListener('input',()=>{S.message=inp.value;drawTable();});
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&S.message)go(1);});
+    form.append(section(header,[cell(inp)]),tableBox);drawTable();
+  }else{
+    form.append(section(infoHeader('Step 1 · Message','The text to encrypt. It is turned into UTF-8 bytes, and the bytes are grouped into blocks small enough to be less than n.',
+      `Block size k = ${plainBlockSize(modulo())} byte(s)\nso every block m < n = ${modulo()}`),[completedStepRow(S.message,()=>go(0))]));
+  }
+  // Step 2 · Encryption Key
+  if(enc.step>=1){
+    const header=infoHeader('Step 2 · Encryption Key','The public key (e, n) that locks the message. It comes from the Key tab. Generate New Key makes a fresh one with two new random primes.',
+      `Public key = (e, n)\n           = (${S.e}, ${modulo()})`);
+    if(enc.step===1){
+      const status=isConfigured()?h('div',{class:'cell statl'},ic('badge-check'),h('span',{},'Key: ',h('span',{style:'color:var(--green)'},'Ready')))
+        :h('div',{class:'cell statl'},ic('badge-x'),h('span',{},'Key: ',h('span',{style:'color:var(--red)'},'Not valid'),'. Generate one or fix it in the Key tab.'));
+      form.append(section(header,[labeled('Encryption Exponent (e)',S.e),labeled('Modulo (n)',modulo()),
+        cell(h('button',{class:'gbtn',type:'button',onclick:()=>{generateKey();render();}},ic('shuffle'),'Generate New Key')),status,
+        stepNavigation({back:()=>go(0),nextTitle:'Encrypt',nextIcon:'lock',nextEnabled:isConfigured(),next:()=>go(2)})]));
+    }else form.append(section(header,[completedStepRow(`e = ${S.e}, n = ${modulo()}`,()=>go(1))]));
+  }
+  // Step 3 · Encrypted Message + Decryption Key
+  if(enc.step>=2){
+    const r=encryptedMessage();
+    const cells=r.ok!==undefined?[colCell(h('div',{class:'sel'},r.ok)),
+        cell(h('button',{class:'gbtn',type:'button',onclick:()=>shareText(r.ok)},ic('share'),'Share Encrypted Message'))]
+      :[cell(h('span',{style:'color:var(--red)'},r.err))];
+    form.append(section(infoHeader('Step 3 · Encrypted Message','Each block is locked with the public key (e, n). The locked blocks are joined and written as Base64 text so you can copy or send them.',
+      `c = mᵉ mod n\n  = mᵉ mod ${modulo()}\nwith e = ${S.e}`),cells));
+    const key={d:S.d,n:modulo()};
+    form.append(section(infoHeader('Decryption Key','Whoever scans this QR code gets the private key (d, n) and can decrypt the message. Send it along with the encrypted message, and only to the person who should read it.',
+      `QR text = ${qrString(S.d,modulo())}`),
+      [colCell(qrCodeCard(key,{onShare:()=>shareCard(key),onExpand:()=>showFullScreenQR(key)})),
+       stepNavigation({back:()=>go(1),nextTitle:'Start Over',nextIcon:'rotate-ccw',next:()=>{S.message='';go(0);}})]));
+  }
+  return form;
+}
+async function shareText(text){
+  try{if(navigator.share){await navigator.share({text});return;}}catch(e){if(e&&e.name==='AbortError')return;}
+  try{await navigator.clipboard.writeText(text);toast('Copied encrypted message');}catch(e){toast('Select the text and copy it','alert-circle');}
+}
+
+/* ---------- DecryptView ---------- */
+function decKey(){if(!/^[0-9]+$/.test(dec.dText)||!/^[0-9]+$/.test(dec.nText))return null;return {d:BigInt(dec.dText),n:BigInt(dec.nText)};}
+function decrypted(){const k=decKey();if(!k)return null;try{return {ok:decryptWithKey(k.d,k.n,dec.ciphertext)};}catch(e){return {err:e.message};}}
+function fillKey(k){dec.dText=String(k.d);dec.nText=String(k.n);dec.scanError=null;render();}
+function decryptView(){
+  const form=h('div',{class:'form'});
+  const go=s=>{dec.step=s;render();};
+  // Step 1 · Encrypted Message
+  const h1=infoHeader('Step 1 · Encrypted Message','Paste the Base64 text you received. It only decrypts with the key from the QR code that came with it.');
+  if(dec.step===0){
+    const ta=h('textarea',{id:'ciphertext',placeholder:'Paste Encrypted Message',rows:'1',autocomplete:'off',autocapitalize:'off',spellcheck:'false'});ta.value=dec.ciphertext;
+    const nav=stepNavigation({nextEnabled:!!dec.ciphertext,next:()=>go(1)});
+    ta.addEventListener('input',()=>{dec.ciphertext=ta.value;nav.querySelector('.pbtn').disabled=!dec.ciphertext;});
+    const paste=h('button',{class:'gbtn',type:'button',onclick:async()=>{
+      try{const t=await navigator.clipboard.readText();dec.ciphertext=t||'';render();}catch(e){toast('Long-press the box and choose Paste','alert-circle');ta.focus();}}},ic('clipboard-paste'),'Paste');
+    form.append(section(h1,[cell(ta),cell(paste),nav]));
+  }else form.append(section(h1,[completedStepRow(dec.ciphertext,()=>go(0))]));
+  // Step 2 · Decryption Key
+  if(dec.step>=1){
+    const h2=infoHeader('Step 2 · Decryption Key',"The private key (d, n) from the sender's QR code. Scan it with the camera, pick a saved image of it from Photos, or type the numbers in. My Key uses this device's own key.",'lockbox://key?d=…&n=…');
+    if(dec.step===1){
+      const dIn=h('input',{id:'dText',placeholder:'Decryption Exponent (d)',inputmode:'numeric',autocomplete:'off'});dIn.value=dec.dText;
+      const nIn=h('input',{id:'nText',placeholder:'Modulo (n)',inputmode:'numeric',autocomplete:'off'});nIn.value=dec.nText;
+      const msgBox=h('div',{});
+      const nav=stepNavigation({back:()=>go(0),nextTitle:'Decrypt',nextIcon:'unlock',nextEnabled:!!decKey(),next:()=>go(2)});
+      const refresh=()=>{
+        nav.querySelector('.pbtn').disabled=!decKey();
+        const r=decrypted();
+        msgBox.replaceChildren(dec.scanError?cell(h('span',{class:'redl'},ic('alert-triangle'),dec.scanError))
+          :(r&&r.err!==undefined?cell(h('span',{class:'redl'},ic('badge-x'),"This key doesn't match the message.")):''));
+        msgBox.style.display=msgBox.childNodes.length&&msgBox.firstChild.nodeType===1?'':'none';
+      };
+      dIn.addEventListener('input',()=>{dec.dText=dIn.value;refresh();});
+      nIn.addEventListener('input',()=>{dec.nText=nIn.value;refresh();});
+      const fileIn=h('input',{type:'file',accept:'image/*',hidden:true});
+      fileIn.addEventListener('change',async()=>{const f=fileIn.files&&fileIn.files[0];if(!f)return;const text=await readQRFromImage(f);const k=parseKeyQR(text);
+        if(k)fillKey(k);else{dec.scanError='No LockBox QR code found in that photo.';render();}fileIn.value='';});
+      const menuBtn=h('button',{class:'gbtn',type:'button','aria-haspopup':'menu'},ic('qr-code'),'Add Decryption Key');
+      menuBtn.addEventListener('click',e=>{e.stopPropagation();const mine=openPop&&openPop.dataset.for==='menu';closePop();if(mine)return;
+        const item=(icon,title,sub,fn)=>h('button',{type:'button',role:'menuitem',onclick:()=>{closePop();fn();}},ic(icon),h('span',{},title,h('small',{},sub)));
+        const m=h('div',{class:'menu',role:'menu','data-for':'menu'},
+          item('scan-line','Scan','Use the camera',()=>openScanner(fillKey)),
+          item('image','Photos','Read a saved QR code image',()=>fileIn.click()),
+          item('key','My Key',"Use this device's own key",()=>fillKey({d:S.d,n:modulo()})));
+        placePop(m,menuBtn,false);});
+      form.append(section(h2,[cell(menuBtn,fileIn),cell(dIn),cell(nIn),msgBox,nav]));
+      refresh();
+      if(!msgBox.firstChild||msgBox.firstChild.nodeType!==1)msgBox.style.display='none';
+    }else form.append(section(h2,[completedStepRow(`d = ${dec.dText}, n = ${dec.nText}`,()=>go(1))]));
+  }
+  // Step 3 · Decrypted Message
+  if(dec.step>=2){
+    const r=decrypted();
+    form.append(section(infoHeader('Step 3 · Decrypted Message','Each block is unlocked with the private key (d, n), and the bytes are turned back into text.',
+      `m = cᵈ mod n\nwith d = ${dec.dText||'?'}\n     n = ${dec.nText||'?'}`),
+      [r&&r.ok!==undefined?colCell(h('div',{class:'sel',style:'word-break:break-word'},r.ok)):r?cell(h('span',{style:'color:var(--red)'},r.err)):null,
+       stepNavigation({back:()=>go(1),nextTitle:'Start Over',nextIcon:'rotate-ccw',next:()=>{dec=freshDecrypt();render();}})].filter(Boolean)));
+  }
+  return form;
+}
+
+/* ===================== KeysView ===================== */
+const K={mode:'Summary',editStep:0,pText:String(S.p),qText:String(S.q),eText:String(S.e)};
+function syncKeyTexts(){K.pText=String(S.p);K.qText=String(S.q);K.eText=String(S.e);}
+function keysView(){
+  const box=h('div',{class:'form'});
+  const seg=h('div',{class:'seg',role:'group','aria-label':'Mode'},...['Summary','Edit'].map(o=>
+    h('button',{type:'button','aria-pressed':K.mode===o?'true':'false',onclick:()=>{K.mode=o;render();}},o)));
+  const gen=h('button',{class:'gbtn circ',type:'button','aria-label':'Generate Key',onclick:()=>{generateKey();syncKeyTexts();render();}},ic('refresh-cw'));
+  box.append(h('div',{class:'toolbar'},seg,gen),K.mode==='Summary'?summarySections():editSections());
+  return box;
+}
+function summarySections(){
+  const f=h('div',{class:'form'});
+  f.append(section(infoHeader('Summary','The public key (e, n) can be shared so others can encrypt messages to you. The private key (d, n) stays on this device and is the only way to decrypt them.','Encrypt: c = mᵉ mod n\nDecrypt: m = cᵈ mod n'),
+    [cell(h('div',{class:'grid2'},h('span',{class:'k',style:'color:var(--label2)'},'Public'),h('span',{class:'sel',style:'color:var(--label2)'},`(${S.e}, ${modulo()})`),
+      h('span',{class:'div'}),h('span',{class:'k'},'Private'),h('span',{class:'sel'},`(${S.d}, ${modulo()})`)))]));
+  const cells=[labeled('First Prime (p)',S.p),labeled('Second Prime (q)',S.q),labeled('Modulo (n)',modulo()),labeled("Euler's Totient (φ)",totient()),
+    labeled('Encryption Exponent (e)',S.e),labeled('Decryption Exponent (d)',S.d)];
+  if(!isConfigured())cells.push(cell(h('span',{class:'redl'},ic('badge-x'),"This key isn't valid yet. Fix it in Edit mode.")));
+  cells.push(cell(h('button',{class:'gbtn',type:'button',onclick:()=>{K.mode='Edit';render();}},ic('pencil'),'Edit Key')));
+  f.append(section(infoHeader('Key Values','Every number behind this key. Switch to Edit mode to change the primes or e; n, φ(n) and d are recalculated automatically.'),cells));
+  return f;
+}
+/* NumberStepperRow: a number you can type or step, with a red message underneath while it isn't valid. */
+function numberStepperRow({title,get,set,error,onIncrement,onDecrement,onValid}){
+  const inp=h('input',{placeholder:title,'aria-label':title,inputmode:'numeric',autocomplete:'off',class:'mono'});inp.value=get();
+  const err=h('div',{class:'errl'});
+  const show=()=>{const e=error();inp.classList.toggle('bad',!!e);err.replaceChildren(...(e?[ic('alert-circle'),e]:[]));err.hidden=!e;onValid(!e);};
+  inp.addEventListener('input',()=>{set(inp.value);show();});
+  const stepper=h('div',{class:'stepper'},h('button',{type:'button','aria-label':'Decrease '+title,onclick:onDecrement},ic('minus')),h('button',{type:'button','aria-label':'Increase '+title,onclick:onIncrement},ic('plus')));
+  const row=colCell(h('div',{style:'display:flex;align-items:center;gap:10px'},inp,stepper),err);
+  show();
+  return row;
+}
+const KFOOT='gcd(n, e) = 1  |  1 < e < φ(n)';
+function editSections(){
+  const f=h('div',{class:'form'});const go=s=>{K.editStep=s;render();};
+  const p=String(S.p),q=String(S.q);
+  // Step 1
+  const s1h=infoHeader('Step 1 · First Prime','A random prime number, called p. Together with q it is the secret behind the whole key: anyone who knows p and q can work out the private key.',`p = ${S.p}\nOnly divisible by 1 and itself`);
+  if(K.editStep===0){
+    const nav=stepNavigation({nextEnabled:!firstPrimeError(K.pText),next:()=>go(1)});
+    const row=numberStepperRow({title:'First Prime (p)',get:()=>K.pText,set:v=>{K.pText=v;const e=firstPrimeError(v);if(!e){const x=BigInt(v.trim());if(x!==S.p)setFirstPrime(x);}},
+      error:()=>firstPrimeError(K.pText),onValid:ok=>{nav.querySelector('.pbtn').disabled=!ok;},
+      onIncrement:()=>{setFirstPrime(nextPrime(S.p));syncKeyTexts();render();},onDecrement:()=>{setFirstPrime(previousPrime(S.p)??S.p);syncKeyTexts();render();}});
+    f.append(section(s1h,[row,nav],KFOOT));
+  }else f.append(section(s1h,[completedStepRow(`p = ${p}`,()=>go(0))]));
+  // Step 2
+  if(K.editStep>=1){
+    const s2h=infoHeader('Step 2 · Second Prime','A second random prime, called q. It must be different from p, otherwise there is no valid key.',`q = ${S.q}\nq ≠ p`);
+    if(K.editStep===1){
+      const nav=stepNavigation({back:()=>go(0),nextEnabled:!secondPrimeError(K.qText,S.p),next:()=>go(2)});
+      const row=numberStepperRow({title:'Second Prime (q)',get:()=>K.qText,set:v=>{K.qText=v;const e=secondPrimeError(v,S.p);if(!e){const x=BigInt(v.trim());if(x!==S.q)setSecondPrime(x);}},
+        error:()=>secondPrimeError(K.qText,S.p),onValid:ok=>{nav.querySelector('.pbtn').disabled=!ok;},
+        onIncrement:()=>{setSecondPrime(nextPrime(S.q));syncKeyTexts();render();},onDecrement:()=>{setSecondPrime(previousPrime(S.q)??S.q);syncKeyTexts();render();}});
+      f.append(section(s2h,[row,nav],KFOOT));
+    }else f.append(section(s2h,[completedStepRow(`q = ${q}`,()=>go(1))]));
+  }
+  // Step 3
+  if(K.editStep>=2){
+    const s3h=infoHeader('Step 3 · Modulo & Totient','n is part of both keys and is public; every encrypted block must be smaller than it. φ(n) counts the numbers below n that share no factor with n. It stays secret and is used to find d.',
+      `n = p × q\n  = ${S.p} × ${S.q}\n  = ${modulo()}\n\nφ(n) = (p − 1) × (q − 1)\n     = ${totient()}`);
+    if(K.editStep===2)f.append(section(s3h,[labeled('Modulo (n)',modulo()),labeled("Euler's Totient (φ)",totient()),stepNavigation({back:()=>go(1),next:()=>go(3)})]));
+    else f.append(section(s3h,[completedStepRow(`n = ${modulo()}, φ(n) = ${totient()}`,()=>go(2))]));
+  }
+  // Step 4
+  if(K.editStep>=3){
+    const s4h=infoHeader('Step 4 · Encryption Exponent','Called e, and part of the public key used to lock messages. It must share no factor with φ(n), otherwise there is no matching d. 65537 is the usual choice.',
+      `gcd(e, φ(n)) = gcd(${S.e}, ${totient()})\n             = ${gcd(S.e,totient())}`);
+    if(K.editStep===3){
+      const ok=()=>!encryptionExponentError(K.eText,totient())&&S.d>0n;
+      const nav=stepNavigation({back:()=>go(2),nextEnabled:ok(),next:()=>go(4)});
+      const row=numberStepperRow({title:'Encryption Exponent (e)',get:()=>K.eText,set:v=>{K.eText=v;const e=encryptionExponentError(v,totient());if(!e){const x=BigInt(v.trim());if(x!==S.e)setEncryptionExponent(x);}},
+        error:()=>encryptionExponentError(K.eText,totient()),onValid:()=>{nav.querySelector('.pbtn').disabled=!ok();},
+        onIncrement:()=>{nextEncryptionExponent();syncKeyTexts();render();},onDecrement:()=>{previousEncryptionExponent();syncKeyTexts();render();}});
+      f.append(section(s4h,[row,nav],KFOOT));
+    }else f.append(section(s4h,[completedStepRow(`e = ${S.e}`,()=>go(3))]));
+  }
+  // Step 5
+  if(K.editStep>=4){
+    const t=totient();
+    f.append(section(infoHeader('Step 5 · Decryption Exponent','Called d, and part of the private key used to unlock messages. It is the number that undoes e, found with the extended Euclidean algorithm.',
+      `d = e⁻¹ mod φ(n) = ${S.d}\nCheck: (e × d) mod φ(n) = ${t>0n?(S.e*S.d)%t:0n}`),
+      [labeled('Decryption Exponent (d)',S.d),stepNavigation({back:()=>go(3),nextTitle:'Done',nextIcon:'check',next:()=>{K.mode='Summary';K.editStep=0;render();}})],
+      'd = e⁻¹ mod φ(n), so (e × d) mod φ(n) = 1'));
+  }
+  return f;
+}
+
+render();
+</script>
+</body>
+</html>

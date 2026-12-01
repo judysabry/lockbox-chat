@@ -248,6 +248,15 @@ svg.lucide.tiny { width: 12px; height: 12px; vertical-align: -1px; }
 .gicon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,59,48,.12); color: var(--red); flex: none; }
 .gicon svg.lucide { width: 28px; height: 28px; }
 
+/* ---------- Crack: stolen key ---------- */
+.gcard.danger { background: linear-gradient(180deg, var(--group) 45%, color-mix(in srgb, var(--red) 22%, var(--group))); box-shadow: 0 0 0 3px var(--red), 0 20px 60px rgba(0,0,0,.35); animation: shake .5s ease, rise .45s ease; }
+@keyframes shake { 0%,100% { translate: 0; } 20%,60% { translate: -8px; } 40%,80% { translate: 8px; } }
+.gcard.danger h1 { color: var(--red); font-size: 28px; }
+.bigicon { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; background: var(--red); color: #fff; }
+.bigicon svg.lucide { width: 46px; height: 46px; }
+.gbtn.wide { width: 100%; padding: 14px 18px; font-size: 17px; }
+.spinner.light { border-color: rgba(255,255,255,.35); border-top-color: #fff; }
+
 /* ---------- Projector ---------- */
 body.projector { padding-inline: max(20px, env(safe-area-inset-left,0px)) max(20px, env(safe-area-inset-right,0px)); }
 .host { max-width: 1560px; margin: 0 auto; padding-block: 20px 40px; display: grid; gap: 22px; }

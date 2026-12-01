@@ -49,6 +49,25 @@ class Settings {
     if (this.decryptionExponent === 0n) this.nextEncryptionExponent();
   }
 
+  /**
+   * The class chat uses real-size keys: two 1024-bit primes, so n is 2048 bits (about 617 digits).
+   * Async so the phone stays responsive while it searches for primes.
+   */
+  async generateKeyAsync(bits = Settings.chatPrimeBits) {
+    const p = await randomPrimeAsync(bits);
+    let q = await randomPrimeAsync(bits);
+    while (q === p) q = await randomPrimeAsync(bits);
+    const onChange = this.onChange;
+    this.onChange = null;              // one update at the end, not three
+    this.firstPrime = p;
+    this.secondPrime = q;
+    this.key.exponents.encryption = 65537n;
+    this.updateDecryptionExponent();
+    if (this.decryptionExponent === 0n) this.nextEncryptionExponent();
+    this.onChange = onChange;
+    if (this.onChange) this.onChange();
+  }
+
   nextEncryptionExponent() {
     const t = this.totient;
     if (t <= 0n) return;
@@ -64,6 +83,10 @@ class Settings {
     while (candidate > 2n && !areCoprime(candidate, t)) candidate -= 1n;
     if (candidate > 2n) this.encryptionExponent = candidate;
   }
+
+  /** Each prime is 1024 bits, so n = p × q is 2048 bits, the size of a real RSA key. */
+  static chatPrimeBits = 1024;
+  get isFullSize() { return bitWidth(this.modulo) >= 2 * Settings.chatPrimeBits - 1; }
 
   // Saving on this phone (the iOS app keeps it in memory).
   toJSON() { return { p: String(this.firstPrime), q: String(this.secondPrime), e: String(this.encryptionExponent) }; }

@@ -52,15 +52,23 @@
 
   function startStudent() {
     // My LockBox key: saved on this phone, or a fresh one from Settings.generateKey.
+    // A real-size key: two 1024-bit primes, so n is 2048 bits (about 617 digits).
     const settings = Settings.load(Device.get('lockbox-key'));
-    if (!Device.get('lockbox-key') || !settings.key.isConfigured || settings.modulo < (1n << 40n)) settings.generateKey();
-    Device.set('lockbox-key', settings.toJSON());
-    Device.rememberKey(settings);
+    const needsKey = !Device.get('lockbox-key') || !settings.key.isConfigured || !settings.isFullSize;
+    const keyReady = (needsKey ? settings.generateKeyAsync() : Promise.resolve()).then(() => {
+      Device.set('lockbox-key', settings.toJSON());
+      Device.rememberKey(settings);
+    });
 
     const meKey = 'lockbox-me-' + room;
     let me = Device.get(meKey);
-    if (me && me.name) return openChat();
-    app.append(JoinView(room, (name) => {
+    if (me && me.name) {
+      if (!needsKey) return openChat();
+      app.append(KeyLoadingView());
+      keyReady.then(() => { app.replaceChildren(); openChat(); });
+      return;
+    }
+    app.append(JoinView(room, settings, keyReady, (name) => {
       me = { id: randomID(), name };
       Device.set(meKey, me);
       app.replaceChildren();
@@ -71,6 +79,7 @@
       const store = new ChatStore(room, databaseURL);
       const readKey = 'lockbox-read-' + room;
       const readUpTo = Device.get(readKey) || {};
+      const opened = new Map(); // message id → result, since unlocking with a 2048-bit key takes a moment
       const model = {
         store, me, settings,
         /** What I can see of a message: my sent copy, my decrypted message, or an error. */
@@ -80,9 +89,13 @@
             return t != null ? { text: t } : { error: 'Sent from another device, so only the receiver can read it.' };
           }
           if (m.to === me.id) {
+            if (opened.has(m.id)) return opened.get(m.id);
             const key = Device.privateKeyFor(m.n);
-            if (!key) return { error: 'Locked with a key that is no longer on this phone.' };
-            try { return { text: key.decrypt(m.c) }; } catch (e) { return { error: e.message }; }
+            let result;
+            if (!key) result = { error: 'Locked with a key that is no longer on this phone.' };
+            else { try { result = { text: key.decrypt(m.c) }; } catch (e) { result = { error: e.message }; } }
+            opened.set(m.id, result);
+            return result;
           }
           return {};
         },

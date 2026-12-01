@@ -48,11 +48,18 @@ function inverse(a, m) {
   return ((oldS % m) + m) % m;
 }
 
-/** BigUInt.isPrime(): Miller–Rabin, exact for every number this app uses. */
+/** Small primes, used to throw out most candidates quickly before the slower test. */
+const SMALL_PRIMES = (() => {
+  const out = [], limit = 2000, sieve = new Uint8Array(limit + 1);
+  for (let i = 2; i <= limit; i++) if (!sieve[i]) { out.push(BigInt(i)); for (let j = i * i; j <= limit; j += i) sieve[j] = 1; }
+  return out;
+})();
+
+/** BigUInt.isPrime(): Miller–Rabin. Exact below 3.3 × 10²⁴; for 2048-bit keys the chance of a mistake is far below 1 in 10⁶⁰. */
 const PRIME_BASES = [2n, 3n, 5n, 7n, 11n, 13n, 17n, 19n, 23n, 29n, 31n, 37n];
 function isPrime(n) {
   if (n < 2n) return false;
-  for (const p of PRIME_BASES) {
+  for (const p of SMALL_PRIMES) {
     if (n === p) return true;
     if (n % p === 0n) return false;
   }
@@ -108,3 +115,18 @@ function randomPrime(bits) {
     if (isPrime(candidate)) return candidate;
   }
 }
+
+/** Same as randomPrime, but lets the page breathe between tries, so the screen doesn't freeze on big primes. */
+async function randomPrimeAsync(bits) {
+  let tries = 0;
+  // The top two bits are set (like real RSA), so two 1024-bit primes always multiply to a full 2048 bits.
+  const topTwo = 1n << BigInt(bits - 2);
+  while (true) {
+    const candidate = randomInteger(bits) | topTwo | 1n;
+    if (isPrime(candidate)) return candidate;
+    if (++tries % 8 === 0) await new Promise((r) => setTimeout(r, 0));
+  }
+}
+
+/** How many decimal digits a number has. */
+const digitCount = (n) => n.toString().length;

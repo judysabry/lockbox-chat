@@ -58,7 +58,7 @@ function ConversationView(model, ui, selection, actions) {
     showPopover(anchor, [
       h('b', {}, 'How your message is locked'),
       h('p', {}, `Your phone locks each message with ${to ? to.name : 'their'}'s public key before it leaves. Only their private key d can unlock it.`),
-      to ? h('pre', {}, `Public key (e, n)\n  e = ${to.e}\n  n = ${to.n}\nBlock size = ${plainBlockSize(to.n)} byte(s)\nc = mᵉ mod n, then Base64`) : null,
+      to ? h('pre', {}, `Public key (e, n), ${bitWidth(to.n)} bits\n  e = ${to.e}\n  n = ${shortNumber(to.n)} (${digitCount(to.n)} digits)\nBlock size = ${plainBlockSize(to.n)} bytes\nc = mᵉ mod n, then Base64`) : null,
       h('button', { class: 'gbtn', type: 'button', onclick: () => { ui.showEncrypted = !ui.showEncrypted; closePopover(); update(); } },
         icon(ui.showEncrypted ? 'eye' : 'eye-off'), ui.showEncrypted ? 'Show messages' : 'Show what everyone sees'),
     ], 'details');
@@ -73,7 +73,7 @@ function ConversationView(model, ui, selection, actions) {
       pill.addEventListener('click', (e) => {
         e.stopPropagation();
         showPopover(pill, [h('b', {}, `${name}'s public key`), h('p', {}, `Everyone can see this. It locks messages for ${name}, but it can't unlock them.`),
-          other ? h('pre', {}, `(e, n) = (${other.e}, ${other.n})`) : null], 'pubkey');
+          other ? h('pre', {}, `e = ${other.e}\nn = ${other.n}\n(${digitCount(other.n)} digits, ${bitWidth(other.n)} bits)`) : null], 'pubkey');
       });
       return [back, h('div', { class: 'cwho' }, avatar(name, 'lg'), pill, h('div', { class: 'csub' }, h('b', {}, 'LockBox'), h('span', {}, icon('lock'), ' Encrypted')))];
     }
@@ -92,7 +92,7 @@ function ConversationView(model, ui, selection, actions) {
         onclick: () => { ui.flipped.has(m.id) ? ui.flipped.delete(m.id) : ui.flipped.add(m.id); update(); } });
       if (!flipped && opened.text != null) b.append(h('span', { class: 'text' }, opened.text));
       else {
-        b.append(h('span', { class: 'b64' }, m.c));
+        b.append(h('span', { class: 'b64 clamp' }, m.c));
         if (opened.error && !flipped) b.append(h('span', { class: 'berr' }, icon('alert-circle'), opened.error));
       }
       const wrap = h('div', { class: 'brow ' + (fromMe ? 'me' : 'them') }, b);
@@ -106,7 +106,7 @@ function ConversationView(model, ui, selection, actions) {
       if (ui.tried[m.id]) delete ui.tried[m.id];
       else { try { ui.tried[m.id] = { text: model.settings.key.decrypt(m.c) }; } catch (e) { ui.tried[m.id] = { error: e.message }; } }
       update();
-    } }, h('span', { class: 'b64' }, m.c));
+    } }, h('span', { class: 'b64 clamp' }, m.c));
     if (tried) b.append(tried.error
       ? h('span', { class: 'berr' }, icon('x-circle'), h('span', {}, "This key doesn't match the message. ", tried.error))
       : h('span', { class: 'berr' }, icon('alert-triangle'), h('span', {}, 'Your key turns it into “', tried.text, '”. Not the real message.')));

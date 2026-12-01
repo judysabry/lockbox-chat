@@ -2,12 +2,11 @@
 //  BoardView.js
 //  LockBox
 //
-//  The projector: QR code to join, how to join, every message as it travels (Base64), and the people list
-//  with a Crack button that shows what a hacker could do with a small key.
+//  The projector: QR code to join, how to join, every message exactly as it travels (LockBox Base64),
+//  and everyone's public key. Nothing here can unlock a message: the private keys are only on the phones.
 //
 
 function BoardView(store, joinURL) {
-  const cracked = {};       // user id → result of crackKey
   const seen = new Set();
   let firstLoad = true;
   const status = h('span', { class: 'pill' });
@@ -26,7 +25,7 @@ function BoardView(store, joinURL) {
   card.append(h('button', { class: 'corner', type: 'button', 'aria-label': 'Show full screen', onclick: fullScreen }, icon('maximize-2')));
 
   const root = h('div', { class: 'host' },
-    h('div', { class: 'top' }, shield(), h('div', { class: 'grow' }, h('h1', {}, 'LockBox'), h('div', { class: 'sub' }, 'Class Chat · everyone sees every message, only the receiver can read it')),
+    h('div', { class: 'top' }, shield(), h('div', { class: 'grow' }, h('h1', {}, 'LockBox'), h('div', { class: 'sub' }, 'Class Chat · 2048-bit RSA · everyone sees every message, only the receiver can read it')),
       h('span', { class: 'pill big' }, h('span', { class: 'stat' }, 'CODE'), h('span', { class: 'code' }, store.code)), status),
     h('div', { class: 'hgrid' },
       h('div', { class: 'form' },
@@ -42,7 +41,7 @@ function BoardView(store, joinURL) {
           h('button', { class: 'gbtn', type: 'button', onclick: () => { Device.set('lockbox-host-code', newClassCode()); location.reload(); } }, 'New class'))])),
       h('div', { class: 'form' },
         h('div', { class: 'lt' }, h('h2', {}, 'Public Board'), h('div', { class: 'row-line' }, stat,
-          InfoHeader('', "Every message exactly as it travels: LockBox Base64, locked with the receiver's public key (e, n). This laptop has no private keys, so it can't read them either.", 'c = mᵉ mod n  (lock)\nm = cᵈ mod n  (unlock)').lastChild)),
+          InfoHeader('', "Every message exactly as it travels: LockBox Base64, locked with the receiver's 2048-bit public key (e, n). This laptop has no private keys, so it can't read them either.", 'c = mᵉ mod n  (lock)\nm = cᵈ mod n  (unlock)').lastChild)),
         board),
       h('div', { class: 'right' }, people)));
 
@@ -50,43 +49,23 @@ function BoardView(store, joinURL) {
     status.replaceChildren(h('span', { class: 'dot ' + (store.connection === 'on' ? 'on' : store.connection === 'error' ? 'err' : '') }),
       store.connection === 'on' ? 'Live' : store.connection === 'error' ? "Can't reach the database" : 'Connecting…');
   }
-  const crackedFor = (id, n) => (cracked[id] && cracked[id].key.modulo === n ? cracked[id] : null);
   function renderPeople() {
     const list = Object.values(store.users).sort((a, b) => a.name.localeCompare(b.name));
-    const rows = list.map((u) => {
-      const c = crackedFor(u.id, u.n);
-      return cell(avatar(u.name, 'sm'),
-        h('div', { class: 'grow' }, h('div', { class: 'pname' }, u.name, h('span', { class: 'dot' + (u.online ? ' on' : '') })),
-          h('div', { class: 'mono small ' + (c ? 'hacked' : 'dim') }, c ? `n = ${c.p} × ${c.q}` : `n = ${u.n}`)),
-        c ? h('button', { class: 'gbtn sm', type: 'button', onclick: () => { delete cracked[u.id]; renderPeople(); renderBoard(); } }, 'Undo')
-          : h('button', { class: 'gbtn sm red', type: 'button', onclick: (ev) => {
-            const b = ev.currentTarget; b.disabled = true; b.textContent = 'Cracking…';
-            setTimeout(() => {
-              const r = crackKey(new PublicKey(u.e, u.n));
-              if (r) { cracked[u.id] = r; toast(`Cracked ${u.name}'s key in ${r.steps.toLocaleString()} steps`, 'skull'); }
-              renderPeople(); renderBoard();
-            }, 30);
-          } }, icon('skull'), 'Crack'));
-    });
-    people.replaceChildren(section(InfoHeader(`People · ${list.length}`, "Each person's public key. n = p × q is public; p and q are secret. Crack splits n back into p × q (Pollard's rho), then works out the private key d. LockBox keys use 32-bit primes, so this takes a moment. Real RSA keys are about 617 digits long."),
+    const rows = list.map((u) => cell(avatar(u.name, 'sm'),
+      h('div', { class: 'grow' }, h('div', { class: 'pname' }, u.name, h('span', { class: 'dot' + (u.online ? ' on' : '') })),
+        h('div', { class: 'mono small dim' }, `n = ${shortNumber(u.n)} · ${digitCount(u.n)} digits`))));
+    people.replaceChildren(section(InfoHeader(`People · ${list.length}`, "Each person's public key (e, n). n = p × q is public, but p and q are two secret 1024-bit primes. Splitting a 617-digit n back into p × q would take every computer on Earth far longer than the age of the universe, so the private key d stays safe."),
       rows.length ? rows : [h('div', { class: 'empty' }, icon('users'), 'Nobody has joined yet.')]));
   }
   function renderBoard() {
     const msgs = store.messages;
-    const readable = msgs.filter((m) => crackedFor(m.to, m.n)).length;
-    stat.textContent = `${msgs.length} message${msgs.length === 1 ? '' : 's'} · readable here: ${readable}`;
-    stat.classList.toggle('hacked', readable > 0);
+    stat.textContent = `${msgs.length} message${msgs.length === 1 ? '' : 's'} · readable here: 0`;
     if (!msgs.length) { board.replaceChildren(section(null, [h('div', { class: 'empty' }, icon('messages-square'), 'No messages yet. Scan the code, pick someone, and send a secret.')])); return; }
     const name = (id) => (store.users[id] ? store.users[id].name : 'Someone');
-    board.replaceChildren(...msgs.slice().reverse().slice(0, 80).map((m) => {
-      const c = crackedFor(m.to, m.n);
-      const cells = [cell(avatar(name(m.from), 'sm'), h('b', {}, name(m.from)), h('span', { class: 'dim' }, '→'), avatar(name(m.to), 'sm'), h('b', {}, name(m.to)), h('span', { class: 'grow' }), h('span', { class: 'dim small' }, timeOf(m.t))),
-        columnCell(h('div', { class: 'b64 big' }, m.c))];
-      if (c) {
-        let text; try { text = c.key.decrypt(m.c); } catch (e) { text = e.message; }
-        cells.push(columnCell(h('span', { class: 'redl' }, icon('skull'), 'Hacker read this'), h('div', { class: 'hackedtext' }, text)));
-      }
-      const s = section(null, cells);
+    board.replaceChildren(...msgs.slice().reverse().slice(0, 60).map((m) => {
+      const s = section(null, [
+        cell(avatar(name(m.from), 'sm'), h('b', {}, name(m.from)), h('span', { class: 'dim' }, '→'), avatar(name(m.to), 'sm'), h('b', {}, name(m.to)), h('span', { class: 'grow' }), h('span', { class: 'dim small' }, timeOf(m.t))),
+        columnCell(h('div', { class: 'b64 big clamp' }, m.c))]);
       if (!firstLoad && !seen.has(m.id)) s.querySelector('.group').classList.add('new');
       return s;
     }));

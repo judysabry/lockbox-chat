@@ -56,6 +56,12 @@ function toast(text, iconName = 'check-circle-2', onClick) {
   setTimeout(() => t.remove(), 3500);
 }
 
+/** 24047424…09213827, so a 617-digit number fits on one line. */
+function shortNumber(n) {
+  const s = n.toString();
+  return s.length > 16 ? `${s.slice(0, 8)}…${s.slice(-8)}` : s;
+}
+
 const timeOf = (t) => (t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
 function dayOf(t) {
   if (!t) return '';

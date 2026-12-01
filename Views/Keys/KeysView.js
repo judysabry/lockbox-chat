@@ -15,9 +15,16 @@ function KeysView(settings, state, rerender) {
 
   const picker = h('div', { class: 'seg', role: 'group', 'aria-label': 'Mode' },
     ...['Summary', 'Edit'].map((m) => h('button', { type: 'button', 'aria-pressed': state.mode === m ? 'true' : 'false', onclick: () => { state.mode = m; rerender(); } }, m)));
-  // Picks two random primes and a valid e, then calculates d.
-  const generate = h('button', { class: 'gbtn circ', type: 'button', 'aria-label': 'Generate Key', title: 'Generate Key',
-    onclick: after(() => { settings.generateKey(); toast('New key made and shared with the class', 'refresh-cw'); }) }, icon('refresh-cw'));
+  // Picks two random 1024-bit primes and a valid e, then calculates d.
+  const generate = h('button', { class: 'gbtn circ', type: 'button', 'aria-label': 'Generate Key', title: 'Generate a new 2048-bit key' }, icon('refresh-cw'));
+  generate.addEventListener('click', async () => {
+    generate.disabled = true;
+    toast('Making a new 2048-bit key…', 'refresh-cw');
+    await settings.generateKeyAsync();
+    sync();
+    rerender();
+    toast('New key made and shared with the class', 'check-circle-2');
+  });
 
   return h('div', { class: 'form' }, h('div', { class: 'toolbar' }, picker, generate), state.mode === 'Summary' ? summary() : edit());
 
@@ -33,9 +40,10 @@ function KeysView(settings, state, rerender) {
     return h('div', { class: 'form' },
       section(InfoHeader('Summary', 'The public key (e, n) is shared with the class so they can encrypt messages to you. The private key (d, n) stays on this device and is the only way to decrypt them.', 'Encrypt: c = mᵉ mod n\nDecrypt: m = cᵈ mod n'),
         [cell(h('div', { class: 'grid2' },
-          h('b', { class: 'dim' }, 'Public'), h('span', { class: 'sel dim' }, `(${settings.encryptionExponent}, ${settings.modulo})`),
+          h('b', { class: 'dim' }, 'Public'), h('span', { class: 'sel dim mono' }, `(${settings.encryptionExponent}, ${shortNumber(settings.modulo)})`),
           h('span', { class: 'div' }),
-          h('b', {}, 'Private'), h('span', { class: 'sel' }, `(${settings.decryptionExponent}, ${settings.modulo})`)))]),
+          h('b', {}, 'Private'), h('span', { class: 'sel mono' }, `(${shortNumber(settings.decryptionExponent)}, ${shortNumber(settings.modulo)})`)))]),
+      section(null, [labeledContent('Key size', `${bitWidth(settings.modulo)} bits · n has ${digitCount(settings.modulo)} digits`)]),
       section(InfoHeader('Key Values', 'Every number behind this key. Switch to Edit mode to change the primes or e; n, φ(n) and d are recalculated automatically. A changed key is shared with the class right away.'), cells));
   }
 

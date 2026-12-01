@@ -8,7 +8,7 @@
 
 function ChatListView(model, ui, searchInput, actions) {
   const { store, me } = model;
-  const people = Object.values(store.users).filter((u) => u.id !== me.id);
+  const people = store.activeUsers.filter((u) => u.id !== me.id);
   const query = ui.search.trim().toLowerCase();
   const matches = (name) => !query || name.toLowerCase().includes(query);
   const nameOf = (id) => (store.users[id] ? store.users[id].name : 'Someone');

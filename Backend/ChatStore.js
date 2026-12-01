@@ -6,9 +6,8 @@
 //    rooms/<CODE>/meta                 { created, ended }  ← ended is set by End Game
 //    rooms/<CODE>/users/<id>          { name, e, n, online }   ← public keys only
 //    rooms/<CODE>/msgs/<id>           { from, to, c, e, n, t } ← c is LockBox Base64, never plain text
-//    rooms/<CODE>/crack/<id>          set by the teacher's Crack button
-//    rooms/<CODE>/stolen/<id>         { d, n } ← only after a Crack: the phone hands over its private key
-//  Otherwise private keys never leave the phone: see Device below.
+//    rooms/<CODE>/removed/<id>        set when the teacher removes someone from the class
+//  Private keys never leave the phone: see Device below.
 //
 
 const DEFAULT_DB = 'https://euler-chat-default-rtdb.firebaseio.com';
@@ -29,7 +28,7 @@ class ChatStore {
     this.users = {};
     this.messages = [];
     this.meta = {};
-    this.stolen = {};
+    this.removed = {};
     this.connection = 'connecting';
     this.listeners = new Set();
   }
@@ -54,14 +53,7 @@ class ChatStore {
   /** Starts live updates of people and messages. */
   subscribe() {
     this.ref.child('meta').on('value', (s) => { this.meta = s.val() || {}; this.notify('meta'); });
-    this.ref.child('stolen').on('value', (s) => {
-      this.stolen = {};
-      for (const [id, k] of Object.entries(s.val() || {})) {
-        const d = ChatStore.big(k && k.d), n = ChatStore.big(k && k.n);
-        if (d && n) this.stolen[id] = new DecryptionKey(d, n);
-      }
-      this.notify('stolen');
-    });
+    this.ref.child('removed').on('value', (s) => { this.removed = s.val() || {}; this.notify('users'); });
     this.ref.child('users').on('value', (s) => { this.users = ChatStore.parseUsers(s.val()); this.notify('users'); },
       () => { this.connection = 'error'; this.notify('connection'); });
     this.ref.child('msgs').limitToLast(500).on('value', (s) => { this.messages = ChatStore.parseMessages(s.val()); this.notify('messages'); });
@@ -82,6 +74,8 @@ class ChatStore {
   /** Locks the text with the receiver's public key (LockBox PublicKey.encrypt), then sends only the Base64. */
   send(fromId, to, text) {
     if (this.ended) throw new Error('The game has ended, so no more messages can be sent.');
+    if (this.removed[fromId]) throw new Error('You were removed from the class.');
+    if (this.removed[to.id]) throw new Error(`${to.name} was removed from the class.`);
     const publicKey = new PublicKey(to.e, to.n);
     const c = publicKey.encrypt(text);
     const ref = this.ref.child('msgs').push();
@@ -93,16 +87,13 @@ class ChatStore {
   clearMessages() { return this.ref.child('msgs').remove(); }
 
   /** End Game: every phone shows the end screen and stops sending. Messages stay as they are (locked). */
-  /**
-   * Crack (a classroom demo). A 2048-bit key can't be cracked with maths, so this acts out the real-world
-   * attack instead: the key is stolen from the phone. The teacher's Crack makes that phone hand over its private key.
-   */
-  crack(id) { return this.ref.child('crack/' + id).set(firebase.database.ServerValue.TIMESTAMP); }
-  uncrack(id) { this.ref.child('crack/' + id).remove(); return this.ref.child('stolen/' + id).remove(); }
-  watchCrack(id, fn) { this.ref.child('crack/' + id).on('value', (s) => fn(s.val())); }
-  handOverKey(id, decryptionKey) {
-    return this.ref.child('stolen/' + id).set({ d: String(decryptionKey.decryption), n: String(decryptionKey.modulo) });
-  }
+  /** Remove someone from the class: their phone shows "You were removed" and can't send any more. */
+  removePerson(id) { return this.ref.child('removed/' + id).set(firebase.database.ServerValue.TIMESTAMP); }
+  letBackIn(id) { return this.ref.child('removed/' + id).remove(); }
+  isRemoved(id) { return !!this.removed[id]; }
+  watchRemoved(id, fn) { this.ref.child('removed/' + id).on('value', (s) => fn(!!s.val())); }
+  /** People still in the class. */
+  get activeUsers() { return Object.values(this.users).filter((u) => !this.removed[u.id]); }
 
   get ended() { return !!this.meta.ended; }
   endGame() { return this.ref.child('meta/ended').set(firebase.database.ServerValue.TIMESTAMP); }

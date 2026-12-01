@@ -138,10 +138,14 @@ function ConversationView(model, ui, selection, actions) {
     if (sendButton && !store.users[selection.id]) sendButton.disabled = true;
     if (composer) {
       // After End Game the chat is read-only.
-      composer.querySelector('.cbar').hidden = store.ended;
-      if (store.ended && !composer.querySelector('.endednote')) composer.append(h('div', { class: 'endednote' }, icon('flag'), 'The game has ended. Messages stay locked.'));
-      if (!store.ended) composer.querySelectorAll('.endednote').forEach((n) => n.remove());
-      preview.hidden = store.ended || !preview.childNodes.length;
+      // After End Game, or if they were removed, the chat is read-only.
+      const gone = store.isRemoved(selection.id);
+      const closed = store.ended || gone;
+      composer.querySelector('.cbar').hidden = closed;
+      composer.querySelectorAll('.endednote').forEach((n) => n.remove());
+      if (closed) composer.append(h('div', { class: 'endednote' }, icon(store.ended ? 'flag' : 'user-x'),
+        store.ended ? 'The game has ended. Messages stay locked.' : `${nameOf(selection.id)} was removed from the class.`));
+      preview.hidden = closed || !preview.childNodes.length;
     }
   }
 

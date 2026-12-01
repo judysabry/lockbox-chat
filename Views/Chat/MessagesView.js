@@ -91,18 +91,13 @@ function MessagesView(model) {
     known = new Set(mine.map((m) => m.id));
   });
 
-  // Crack: the teacher "steals" my key. My phone hands over the private key and shows the alert once.
-  const seenKey = 'lockbox-cracked-' + store.code;
-  store.watchCrack(me.id, (when) => {
-    const seen = Device.get(seenKey);
-    if (!when) { Device.set(seenKey, null); document.querySelectorAll('.stolen').forEach((o) => o.remove()); return; }
-    if (seen === when) return;
-    Device.set(seenKey, when);
-    store.handOverKey(me.id, settings.key.decryptionKey);
+  // Removed by the teacher: a screen that can't be closed. If the teacher lets me back in, it goes away.
+  store.watchRemoved(me.id, (removed) => {
+    document.querySelectorAll('.removed-screen').forEach((o) => o.remove());
+    if (!removed) return;
     closePopover();
-    try { navigator.vibrate && navigator.vibrate([120, 60, 120, 60, 240]); } catch (e) { /* not supported */ }
-    const alert = StolenKeyView(model, () => alert.remove());
-    document.body.append(alert);
+    try { navigator.vibrate && navigator.vibrate(200); } catch (e) { /* not supported */ }
+    document.body.append(RemovedView(store.code));
   });
 
   renderSidebar();
@@ -127,23 +122,12 @@ function GameOverView(model, onClose) {
       h('button', { class: 'pbtn wide', type: 'button', onclick: onClose }, 'See My Chats')));
 }
 
-/** "Someone stole your key!" */
-function StolenKeyView(model, onClose) {
-  const { settings } = model;
-  const makeNew = h('button', { class: 'pbtn wide', type: 'button' }, icon('refresh-cw'), 'Make a New Key');
-  makeNew.addEventListener('click', async () => {
-    makeNew.disabled = true;
-    makeNew.replaceChildren(h('span', { class: 'spinner light' }), 'Making a new 2048-bit key…');
-    await settings.generateKeyAsync();   // the new public key is shared with the class automatically
-    onClose();
-    toast('New key made. New messages to you are safe again.', 'check-circle-2');
-  });
-  return h('div', { class: 'gameover stolen', role: 'alertdialog', 'aria-label': 'Someone stole your key' },
-    h('div', { class: 'gcard danger' },
-      h('span', { class: 'bigicon' }, icon('skull')),
-      h('h1', {}, 'Someone stole your key!'),
-      h('p', {}, 'A hacker now has your private key d. Every message sent to you with this key can be read on the projector.'),
-      h('p', { class: 'gnote' }, icon('info'), h('span', {}, 'Your 2048-bit key was never cracked with maths. That would take longer than the age of the universe. It was stolen from your phone, which is how real hackers get in.')),
-      makeNew,
-      h('button', { class: 'gbtn wide', type: 'button', onclick: onClose }, 'OK')));
+/** Shown on a phone the teacher removed from the class. */
+function RemovedView(classCode) {
+  return h('div', { class: 'gameover removed-screen', role: 'alertdialog', 'aria-label': 'You were removed' },
+    h('div', { class: 'gcard' },
+      h('span', { class: 'bigicon' }, icon('user-x')),
+      h('h1', {}, 'You were removed'),
+      h('p', { class: 'dim' }, `Your teacher removed you from class ${classCode}. You can't send or receive messages any more.`),
+      h('p', { class: 'gnote' }, icon('lock'), h('span', {}, 'Your private key stays on this phone, so messages that were sent to you are still yours alone.'))));
 }

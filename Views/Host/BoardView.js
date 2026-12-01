@@ -15,7 +15,6 @@ function BoardView(store, joinURL) {
   const people = h('div', {});
   const gameButton = h('span', {});
   const gameOver = h('div', {});
-  let lastStolen = 0;
 
   // End Game asks first, in the page (no browser pop-up), then ends it for every phone.
   function askToEnd(anchor) {
@@ -74,42 +73,39 @@ function BoardView(store, joinURL) {
       store.connection === 'on' ? 'Live' : store.connection === 'error' ? "Can't reach the database" : 'Connecting…');
   }
   function renderPeople() {
-    const list = Object.values(store.users).sort((a, b) => a.name.localeCompare(b.name));
-    const rows = list.map((u) => {
-      const stolen = store.stolen[u.id];
-      const current = stolen && stolen.modulo === u.n;   // false once they made a new key
-      const line = stolen
-        ? h('div', { class: 'small hacked' }, current ? 'Key stolen: their messages are readable' : 'Old key stolen · now using a new key')
-        : h('div', { class: 'mono small dim' }, `n = ${shortNumber(u.n)} · ${digitCount(u.n)} digits`);
-      const button = stolen
-        ? h('button', { class: 'gbtn sm', type: 'button', onclick: () => store.uncrack(u.id) }, 'Undo')
-        : h('button', { class: 'gbtn sm red', type: 'button', onclick: (e) => {
-            e.currentTarget.disabled = true; e.currentTarget.lastChild.textContent = 'Cracking…';
-            store.crack(u.id);
-            toast(u.online ? `Cracking ${u.name}'s key…` : `${u.name}'s key will be stolen when their phone is back online`, 'skull');
-          } }, icon('skull'), h('span', {}, 'Crack'));
-      return cell(avatar(u.name, 'sm'), h('div', { class: 'grow' }, h('div', { class: 'pname' }, u.name, h('span', { class: 'dot' + (u.online ? ' on' : '') })), line), button);
+    const all = Object.values(store.users).sort((a, b) => a.name.localeCompare(b.name));
+    const inClass = all.filter((u) => !store.isRemoved(u.id));
+    const out = all.filter((u) => store.isRemoved(u.id));
+    const rows = inClass.map((u) => {
+      const remove = h('button', { class: 'gbtn sm red', type: 'button', 'aria-label': `Remove ${u.name}` }, icon('user-x'), h('span', {}, 'Remove'));
+      remove.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showPopover(remove, [
+          h('b', {}, `Remove ${u.name}?`),
+          h('p', {}, `${u.name}'s phone shows "You were removed" and can't send or receive any more. Their old messages stay on the board, still locked.`),
+          h('div', { class: 'row-line', style: 'justify-content:flex-end' },
+            h('button', { class: 'gbtn', type: 'button', onclick: closePopover }, 'Cancel'),
+            h('button', { class: 'pbtn danger', type: 'button', onclick: () => { closePopover(); store.removePerson(u.id); toast(`${u.name} was removed`, 'user-x'); } }, 'Remove')),
+        ], 'remove-' + u.id);
+      });
+      return cell(avatar(u.name, 'sm'), h('div', { class: 'grow' }, h('div', { class: 'pname' }, u.name, h('span', { class: 'dot' + (u.online ? ' on' : '') })),
+        h('div', { class: 'small dim', title: `n = ${u.n}` }, `${digitCount(u.n)}-digit public key`)), remove);
     });
-    people.replaceChildren(section(InfoHeader(`People · ${list.length}`, "Each person's public key (e, n). Splitting a 617-digit n back into p × q would take every computer on Earth longer than the age of the universe, so maths alone can't crack it. Crack acts out what real hackers do instead: steal the private key from the phone. Then every message sent to that key can be read."),
-      rows.length ? rows : [h('div', { class: 'empty' }, icon('users'), 'Nobody has joined yet.')]));
+    const sections = [section(InfoHeader(`People · ${inClass.length}`, "Each person's public key (e, n). n = p × q is public, but p and q are two secret 1024-bit primes. Splitting a 617-digit n back into p × q would take every computer on Earth longer than the age of the universe, so the private key d stays safe. Remove takes someone out of the class."),
+      rows.length ? rows : [h('div', { class: 'empty' }, icon('users'), 'Nobody has joined yet.')])];
+    if (out.length) sections.push(section(h('div', { class: 'sh' }, `Removed · ${out.length}`), out.map((u) => cell(avatar(u.name, 'sm'),
+      h('div', { class: 'grow dim' }, u.name), h('button', { class: 'gbtn sm', type: 'button', onclick: () => { store.letBackIn(u.id); toast(`${u.name} can rejoin`, 'user-check'); } }, 'Let back in')))));
+    people.replaceChildren(h('div', { class: 'form' }, ...sections));
   }
   function renderBoard() {
     const msgs = store.messages;
-    const keyFor = (m) => (store.stolen[m.to] && store.stolen[m.to].modulo === m.n ? store.stolen[m.to] : null);
-    const readable = msgs.filter(keyFor).length;
-    stat.textContent = `${msgs.length} message${msgs.length === 1 ? '' : 's'} · readable here: ${readable}`;
-    stat.classList.toggle('hacked', readable > 0);
+    stat.textContent = `${msgs.length} message${msgs.length === 1 ? '' : 's'} · readable here: 0`;
     if (!msgs.length) { board.replaceChildren(section(null, [h('div', { class: 'empty' }, icon('messages-square'), 'No messages yet. Scan the code, pick someone, and send a secret.')])); return; }
     const name = (id) => (store.users[id] ? store.users[id].name : 'Someone');
     board.replaceChildren(...msgs.slice().reverse().slice(0, 60).map((m) => {
       const s = section(null, [
         cell(avatar(name(m.from), 'sm'), h('b', {}, name(m.from)), h('span', { class: 'dim' }, '→'), avatar(name(m.to), 'sm'), h('b', {}, name(m.to)), h('span', { class: 'grow' }), h('span', { class: 'dim small' }, timeOf(m.t))),
         columnCell(h('div', { class: 'b64 big clamp' }, m.c))]);
-      const key = keyFor(m);
-      if (key) {
-        let text; try { text = key.decrypt(m.c); } catch (e) { text = e.message; }
-        s.querySelector('.group').append(columnCell(h('span', { class: 'redl' }, icon('skull'), `Hacker read this with ${name(m.to)}'s stolen key`), h('div', { class: 'hackedtext' }, text)));
-      }
       if (!firstLoad && !seen.has(m.id)) s.querySelector('.group').classList.add('new');
       return s;
     }));
@@ -120,7 +116,6 @@ function BoardView(store, joinURL) {
   store.onUpdate((what) => {
     if (what === 'connection') renderStatus();
     else if (what === 'meta') renderGame();
-    else if (what === 'stolen') { renderPeople(); renderBoard(); const n = Object.keys(store.stolen).length; if (n > lastStolen) toast('Key stolen! Their messages are now readable', 'skull'); lastStolen = n; }
     else { renderPeople(); renderBoard(); if (store.ended) renderGame(); }
   });
   renderStatus(); renderPeople(); renderBoard(); renderGame();
@@ -137,7 +132,7 @@ function QRCard(text, caption, subtitle) {
 
 /** The projector's end screen: what happened in the game. */
 function GameOverSummary(store, onNewGame) {
-  const msgs = store.messages, people = Object.values(store.users);
+  const msgs = store.messages, people = store.activeUsers;
   const name = (id) => (store.users[id] ? store.users[id].name : 'Someone');
   const sentBy = {};
   msgs.forEach((m) => { sentBy[m.from] = (sentBy[m.from] || 0) + 1; });
@@ -146,14 +141,12 @@ function GameOverSummary(store, onNewGame) {
   const stat = (value, label) => h('div', { class: 'gstat' }, h('b', {}, String(value)), h('span', {}, label));
   return h('section', { class: 'gameover-banner' },
     h('div', { class: 'row-line' }, h('span', { class: 'gicon' }, icon('trophy')), h('div', { class: 'grow' }, h('h2', {}, 'Game Over'),
-      h('p', {}, Object.keys(store.stolen).length
-        ? 'Messages sent to stolen keys were read. Everything else is still locked: 2048-bit keys only fall when the key itself is stolen.'
-        : "Every message is still locked. Nobody, not even this laptop, can read the ones that weren't sent to them.")),
+      h('p', {}, "Every message is still locked. Nobody, not even this laptop, can read the ones that weren't sent to them.")),
       h('button', { class: 'pbtn', type: 'button', onclick: onNewGame }, icon('rotate-ccw'), 'New Game')),
     h('div', { class: 'gstats' },
       stat(people.length, people.length === 1 ? 'player' : 'players'),
       stat(msgs.length, msgs.length === 1 ? 'secret sent' : 'secrets sent'),
       stat(pairs.size, pairs.size === 1 ? 'conversation' : 'conversations'),
-      stat(msgs.filter((m) => store.stolen[m.to] && store.stolen[m.to].modulo === m.n).length, 'read with stolen keys'),
+      stat(0, 'read by anyone else'),
       top ? stat(name(top[0]), `most secrets (${top[1]})`) : null));
 }
